@@ -14,9 +14,10 @@ export function faceLayout(d: Derived): FaceLayout {
   const { faceWidth: fw, jawWidth: jw, jawRoundness: jr, cheekVolume: cv, maturity: m, genderT: g } = d;
   const right: CPt[] = [
     [0, 0],
-    [0.2 * fw, 0.012],
-    [0.325 * fw, 0.078],
-    [0.385 * fw, 0.19],
+    [0.15 * fw, 0.006],
+    [0.275 * fw, 0.04],
+    [0.355 * fw, 0.115],
+    [0.392 * fw, 0.23],
     [0.4 * fw + cv, 0.42],
     [0.372 * fw + cv * 1.3, 0.63],
     [0.3 * jw * lerp(1, 0.94, jr), 0.83 - 0.035 * jr],
@@ -120,7 +121,7 @@ export function computeRig(d: Derived, style: StyleSpec, figure = 0): Rig {
   };
 
   const armAngle = 0.1 + 0.05 * b;
-  const armLen = 0.305 * hr + 0.04;
+  const armLen = 0.255 * hr + 0.02;
   const legCx = (yy: number) => lerp(w.hip * 0.5, w.hip * 0.46, clamp((yy - y.crotch) / (y.ankle - y.crotch)));
 
   const face = faceLayout(d);

@@ -95,7 +95,7 @@ export function buildPalette(c: Colors): Palette {
     'top.trim': mix(tp.base, tp.deep, 0.55),
     'bottom.base': bt.base, 'bottom.shade': bt.shade, 'bottom.deep': bt.deep, 'bottom.hi': bt.hi, 'bottom.line': bt.line,
     'bottom.stitch': hexToHsl(c.bottom)[2] > 0.55 ? mix(c.bottom, '#8a6a3a', 0.5) : mix(c.bottom, '#e8d9a8', 0.55),
-    'eye.white': '#FFFFFF', 'eye.iris': '#6B4226', 'eye.irisDeep': '#3A2012', 'eye.pupil': '#1A0F0A',
+    'eye.white': '#FFFFFF', 'eye.iris': '#6B4226', 'eye.irisHi': '#B07A4A', 'eye.irisDeep': '#3A2012', 'eye.pupil': '#1A0F0A',
     'shoe.base': '#F2EFE8', 'shoe.shade': '#D5CFC2', 'shoe.accent': '#4A6E9C', 'shoe.sole': '#FFFFFF', 'shoe.line': INK_COLOR,
     'glass.frame': '#2B2630', 'glass.lens': '#CFE6F5',
     'shirt.base': '#F6F3EC', 'shirt.shade': '#D9D3C6',

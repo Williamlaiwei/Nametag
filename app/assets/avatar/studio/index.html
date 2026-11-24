@@ -1,0 +1,2275 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Avatar Studio</title>
+<style>
+:root{color-scheme:light dark;--bg:#fafaf8;--fg:#1d1b22;--mut:#6b6674;--card:#fff;--line:#dcd8e2;--acc:#7c3aed}
+@media (prefers-color-scheme:dark){:root{--bg:#17151c;--fg:#ece9f2;--mut:#9d98a8;--card:#201d28;--line:#35313f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,"Noto Sans TC",sans-serif}
+#app{display:flex;min-height:100vh}.side{width:300px;flex:none;padding:14px 16px;border-right:1px solid var(--line);background:var(--card);overflow:auto;max-height:100vh;position:sticky;top:0}
+.side h1{font-size:18px;margin:0 0 10px}.side h2{font-size:13px;margin:14px 0 6px;color:var(--mut)}
+.ctl{display:grid;grid-template-columns:1fr 90px 30px;align-items:center;gap:6px;margin:3px 0;font-size:12px}.ctl.chk{display:flex;gap:8px}
+.ctl select{grid-column:2/4}.ctl output{text-align:right;color:var(--mut)}
+textarea{width:100%;font:11px/1.35 ui-monospace,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}button{font:inherit;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);cursor:pointer}
+.main{flex:1;min-width:0}.tabs{display:flex;gap:4px;padding:10px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;flex-wrap:wrap}
+.tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc)}.body{padding:14px}
+.row{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}.row.wrap{gap:10px}.row.sizes{align-items:flex-end;margin-bottom:10px}
+.tile{margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}.tile svg{display:block;margin:0 auto;max-width:100%;height:auto}
+.tile.mx svg{display:inline-block}.tile figcaption{font-size:11px;color:var(--mut);margin-top:4px}.tile.sm{padding:4px}
+h3{margin:16px 0 6px;font-size:13px;color:var(--mut)}.bar{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}.parts{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:12px}
+.info{font-size:11px;color:var(--mut);white-space:pre-wrap}.soon{width:360px;height:420px;display:grid;place-items:center;color:var(--mut)}.note{color:var(--mut)}
+@media (max-width:760px){#app{flex-direction:column}.side{width:auto;max-height:none;position:static}}
+</style></head><body><div id="app"></div>
+<script>
+const __attr = (k) => ({ strokeWidth:'stroke-width', strokeLinecap:'stroke-linecap', strokeLinejoin:'stroke-linejoin', fillOpacity:'fill-opacity', strokeOpacity:'stroke-opacity', strokeDasharray:'stroke-dasharray', clipPath:'clip-path' }[k] || k);
+const __mk = (name) => (props) => {
+  const { children, key, ...rest } = props || {};
+  const a = Object.entries(rest).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => ' ' + __attr(k) + '="' + String(v).replace(/"/g, '&quot;') + '"').join('');
+  const inner = (children || []).join('');
+  return '<' + name + a + '>' + inner + '</' + name + '>';
+};
+const Svg = __mk('svg');
+const __h = (type, props, ...kids) => {
+  const children = kids.flat(Infinity).filter((x) => x !== false && x != null && x !== true);
+  return type({ ...(props || {}), children });
+};
+const __Fragment = (p) => p.children.join('');
+const __shims = {
+  'react-native-svg': { __esModule: true, default: Svg, Svg, G: __mk('g'), Path: __mk('path'), Circle: __mk('circle'), Ellipse: __mk('ellipse'), Rect: __mk('rect'), Defs: __mk('defs'), ClipPath: __mk('clipPath') },
+};
+
+const __defs = {
+"src/lib/avatar/v2/scene.ts": function(module, exports, __r) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.DEFAULT_INPUT = exports.US_STYLE = void 0;
+exports.buildScene = buildScene;
+exports.glasses = glasses;
+exports.paletteFor = paletteFor;
+// 場景組裝:幾何(依形狀參數,有快取)與顏色(依調色盤,不重算幾何)分離。
+const geom_ts_1 = __r("src/lib/avatar/v2/geom.ts");
+const material_ts_1 = __r("src/lib/avatar/v2/material.ts");
+const params_ts_1 = __r("src/lib/avatar/v2/params.ts");
+Object.defineProperty(exports, "DEFAULT_INPUT", { enumerable: true, get: function () { return params_ts_1.DEFAULT_INPUT; } });
+const rig_ts_1 = __r("src/lib/avatar/v2/rig.ts");
+const body_ts_1 = __r("src/lib/avatar/v2/parts/body.ts");
+const clothes_ts_1 = __r("src/lib/avatar/v2/parts/clothes.ts");
+const hair_ts_1 = __r("src/lib/avatar/v2/parts/hair.ts");
+const head_ts_1 = __r("src/lib/avatar/v2/parts/head.ts");
+const util_ts_1 = __r("src/lib/avatar/v2/parts/util.ts");
+exports.US_STYLE = { id: 'us', name: '美式 V2', headRatioAdult: 5.0, sw: 7, swDetail: 4.4 };
+const cache = new Map();
+function buildScene(inp, style = exports.US_STYLE) {
+    const key = (0, params_ts_1.geometryKey)(inp, style.id);
+    const hit = cache.get(key);
+    if (hit) {
+        cache.delete(key);
+        cache.set(key, hit);
+        return hit;
+    }
+    const d = (0, params_ts_1.derive)(inp, style);
+    const rig = (0, rig_ts_1.computeRig)(d, style);
+    const c = { sw: style.sw, swd: style.swDetail, style };
+    const female = (0, params_ts_1.isFemaleSide)(inp.gender);
+    const oid = (0, params_ts_1.outfitId)(inp.outfit, female);
+    const missing = [];
+    const parts = [];
+    const hairParts = (0, hair_ts_1.hair)(rig, d, inp.hair, c);
+    parts.push(...hairParts.filter((p) => p.id === 'hair.back'));
+    parts.push({ id: 'legs', node: (0, util_ts_1.G_)((0, body_ts_1.legs)(rig, c)) });
+    parts.push({ id: 'shoes', node: (0, util_ts_1.G_)((0, body_ts_1.shoes)(rig, c)) });
+    parts.push({ id: 'torso', node: (0, body_ts_1.torso)(rig, c) });
+    const cl = (0, clothes_ts_1.clothes)(rig, d, oid, c);
+    parts.push(...cl.filter((p) => p.id === 'bottom'));
+    parts.push({ id: 'arms', node: (0, util_ts_1.G_)((0, body_ts_1.arms)(rig, d, c)) });
+    parts.push(...cl.filter((p) => p.id !== 'bottom'));
+    parts.push(...(0, head_ts_1.head)(rig, d, c));
+    parts.push(...hairParts.filter((p) => p.id !== 'hair.back'));
+    if (inp.glasses)
+        parts.push(glasses(rig, c));
+    if (cl.length === 0)
+        missing.push(`outfit:${oid}`);
+    const scene = { key, view: rig_ts_1.VIEW, parts, rig, derived: d, missing };
+    cache.set(key, scene);
+    if (cache.size > 96)
+        cache.delete(cache.keys().next().value);
+    return scene;
+}
+function glasses(rig, c) {
+    const f = rig.face;
+    const P = (x, y) => rig.P(x, y);
+    const nodes = [];
+    for (const s of [-1, 1]) {
+        const cx = s * f.eyeX;
+        const rx = f.eyeRx * 1.62;
+        const ry = f.eyeRy * 1.42;
+        const pts = [P(cx - rx, f.eyeY - ry * 0.55), P(cx - rx * 0.4, f.eyeY - ry), P(cx + rx * 0.4, f.eyeY - ry), P(cx + rx, f.eyeY - ry * 0.55), P(cx + rx, f.eyeY + ry * 0.6), P(cx + rx * 0.4, f.eyeY + ry), P(cx - rx * 0.4, f.eyeY + ry), P(cx - rx, f.eyeY + ry * 0.6)];
+        const d = (0, geom_ts_1.smooth)(pts, true, 0.2);
+        nodes.push((0, util_ts_1.P_)(d, { fill: 'glass.lens', op: 0.22 }), (0, util_ts_1.P_)(d, { fill: 'none', stroke: 'glass.frame', sw: c.sw * 0.95 }));
+        nodes.push((0, util_ts_1.stroke)((0, geom_ts_1.smooth)([P(s * (f.eyeX + f.eyeRx * 1.62), f.eyeY - ry * 0.3), P(s * (f.earX - 0.02), f.eyeY - ry * 0.2)], false), 'glass.frame', c.sw * 0.7));
+    }
+    nodes.push((0, util_ts_1.stroke)((0, geom_ts_1.smooth)([P(-f.eyeX + f.eyeRx * 1.6, f.eyeY - 0.01), P(0, f.eyeY - 0.03), P(f.eyeX - f.eyeRx * 1.6, f.eyeY - 0.01)], false), 'glass.frame', c.sw * 0.7));
+    return { id: 'glasses', node: (0, util_ts_1.G_)(nodes) };
+}
+function paletteFor(inp) {
+    return (0, material_ts_1.buildPalette)((0, params_ts_1.colorsOf)(inp));
+}
+
+},
+"src/lib/avatar/v2/geom.ts": function(module, exports, __r) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.norm = exports.len = exports.mul = exports.sub = exports.add = exports.mapPts = exports.mirror = exports.lerpPt = exports.smoothstep = exports.clamp = exports.lerp = void 0;
+exports.smooth = smooth;
+exports.poly = poly;
+exports.lerpPts = lerpPts;
+exports.symmetric = symmetric;
+const r1 = (n) => Math.round(n * 10) / 10;
+const f = (p) => `${r1(p[0])} ${r1(p[1])}`;
+/** 通過所有控制點的平滑路徑 */
+function smooth(pts, closed = true, k = 1 / 6) {
+    const n = pts.length;
+    if (n < 2)
+        return '';
+    const at = (i) => (closed ? pts[((i % n) + n) % n] : pts[Math.min(n - 1, Math.max(0, i))]);
+    const corner = (p) => p.length > 2 && p[2] === 1;
+    let d = `M ${f(pts[0])}`;
+    const segs = closed ? n : n - 1;
+    for (let i = 0; i < segs; i++) {
+        const p0 = at(i - 1);
+        const p1 = at(i);
+        const p2 = at(i + 1);
+        const p3 = at(i + 2);
+        const c1 = corner(p1) ? [p1[0] + (p2[0] - p1[0]) / 3, p1[1] + (p2[1] - p1[1]) / 3] : [p1[0] + (p2[0] - p0[0]) * k, p1[1] + (p2[1] - p0[1]) * k];
+        const c2 = corner(p2) ? [p2[0] - (p2[0] - p1[0]) / 3, p2[1] - (p2[1] - p1[1]) / 3] : [p2[0] - (p3[0] - p1[0]) * k, p2[1] - (p3[1] - p1[1]) * k];
+        d += ` C ${f(c1)} ${f(c2)} ${f(p2)}`;
+    }
+    return closed ? d + ' Z' : d;
+}
+function poly(pts, closed = true) {
+    return `M ${pts.map(f).join(' L ')}${closed ? ' Z' : ''}`;
+}
+const lerp = (a, b, t) => a + (b - a) * t;
+exports.lerp = lerp;
+const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+exports.clamp = clamp;
+const smoothstep = (a, b, v) => {
+    const t = (0, exports.clamp)((v - a) / (b - a));
+    return t * t * (3 - 2 * t);
+};
+exports.smoothstep = smoothstep;
+const lerpPt = (a, b, t) => [(0, exports.lerp)(a[0], b[0], t), (0, exports.lerp)(a[1], b[1], t)];
+exports.lerpPt = lerpPt;
+/** 兩組同拓樸的控制點內插 */
+function lerpPts(a, b, t) {
+    if (a.length !== b.length)
+        throw new Error(`拓樸不一致:${a.length} vs ${b.length}`);
+    return a.map((p, i) => {
+        const q = b[i];
+        const m = [(0, exports.lerp)(p[0], q[0], t), (0, exports.lerp)(p[1], q[1], t)];
+        return p.length > 2 ? [m[0], m[1], p[2]] : m;
+    });
+}
+const mirror = (p) => (p.length > 2 ? [-p[0], p[1], p[2]] : [-p[0], p[1]]);
+exports.mirror = mirror;
+/** 右半邊(由頂點到底點,兩端在中線上)展開成左右對稱的封閉輪廓 */
+function symmetric(right) {
+    const mid = right.slice(1, -1);
+    const left = mid.map(exports.mirror).reverse();
+    return [right[0], ...mid, right[right.length - 1], ...left];
+}
+const mapPts = (pts, fn) => pts.map((p) => {
+    const q = fn([p[0], p[1]]);
+    return p.length > 2 ? [q[0], q[1], p[2]] : q;
+});
+exports.mapPts = mapPts;
+const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+exports.add = add;
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+exports.sub = sub;
+const mul = (a, s) => [a[0] * s, a[1] * s];
+exports.mul = mul;
+const len = (a) => Math.hypot(a[0], a[1]);
+exports.len = len;
+const norm = (a) => {
+    const l = (0, exports.len)(a) || 1;
+    return [a[0] / l, a[1] / l];
+};
+exports.norm = norm;
+
+},
+"src/lib/avatar/v2/material.ts": function(module, exports, __r) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.INK_COLOR = void 0;
+exports.hexToHsl = hexToHsl;
+exports.hslToHex = hslToHex;
+exports.mix = mix;
+exports.surface = surface;
+exports.skinSurface = skinSurface;
+exports.buildPalette = buildPalette;
+// 材質與顏色角色:從一個「基底色」衍生陰影、高光、輪廓、細節色。
+// 黑與白也要有細節:深色的陰影壓得更深、高光抬得更多;淺色的陰影用帶色相的灰,高光用純白。
+const geom_ts_1 = __r("src/lib/avatar/v2/geom.ts");
+function hexToHsl(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = ((n >> 16) & 255) / 255;
+    const g = ((n >> 8) & 255) / 255;
+    const b = (n & 255) / 255;
+    const mx = Math.max(r, g, b);
+    const mn = Math.min(r, g, b);
+    const l = (mx + mn) / 2;
+    const d = mx - mn;
+    let h = 0;
+    let s = 0;
+    if (d > 1e-6) {
+        s = d / (1 - Math.abs(2 * l - 1));
+        if (mx === r)
+            h = ((g - b) / d) % 6;
+        else if (mx === g)
+            h = (b - r) / d + 2;
+        else
+            h = (r - g) / d + 4;
+        h *= 60;
+        if (h < 0)
+            h += 360;
+    }
+    return [h, s, l];
+}
+function hslToHex(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    s = (0, geom_ts_1.clamp)(s);
+    l = (0, geom_ts_1.clamp)(l);
+    const a = s * Math.min(l, 1 - l);
+    const fn = (n) => {
+        const k = (n + h / 30) % 12;
+        return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    };
+    return '#' + [fn(0), fn(8), fn(4)].map((v) => Math.round((0, geom_ts_1.clamp)(v) * 255).toString(16).padStart(2, '0')).join('');
+}
+function mix(a, b, t) {
+    const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+    const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+    return '#' + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+exports.INK_COLOR = '#3B211B';
+/** 衣服 / 頭髮用:亮度自適應 */
+function surface(base) {
+    const [h, s, l] = hexToHsl(base);
+    const hueShift = h > 40 && h < 200 ? -8 : 8; // 陰影往藍紫偏、暖色往紅偏,避免髒灰
+    const shadeL = Math.max(0.025, Math.min(l * 0.78, l - 0.085));
+    const deepL = Math.max(0.015, Math.min(l * 0.58, l - 0.15));
+    const hiL = l > 0.88 ? 1 : l < 0.3 ? l + 0.17 : l + (1 - l) * 0.34;
+    const sat = s < 0.08 ? s : (0, geom_ts_1.clamp)(s * 1.06 + 0.03);
+    return {
+        base,
+        shade: hslToHex(h + hueShift, sat, shadeL),
+        deep: hslToHex(h + hueShift * 1.4, sat, deepL),
+        hi: hslToHex(h - hueShift * 0.4, l > 0.88 ? 0 : sat * 0.9, hiL),
+        line: mix(hslToHex(h, Math.min(0.5, s), Math.max(0.03, l * 0.3)), exports.INK_COLOR, 0.45),
+    };
+}
+/** 皮膚:陰影偏紅橘飽和,高光偏黃 */
+function skinSurface(base) {
+    const [h, s, l] = hexToHsl(base);
+    return {
+        base,
+        shade: hslToHex(h - 2, (0, geom_ts_1.clamp)(s * 0.98), l * 0.9),
+        deep: hslToHex(h - 4, (0, geom_ts_1.clamp)(s * 0.92), l * 0.79),
+        hi: hslToHex(h + 3, s * 0.85, l + (1 - l) * 0.3),
+        line: exports.INK_COLOR,
+        blush: hslToHex(h - 14, (0, geom_ts_1.clamp)(s + 0.15), (0, geom_ts_1.clamp)(l * 0.95 - 0.02)),
+        lip: hslToHex(h - 18, (0, geom_ts_1.clamp)(s + 0.2), (0, geom_ts_1.clamp)(l * 0.78)),
+    };
+}
+function buildPalette(c) {
+    const sk = skinSurface(c.skin);
+    const hr = surface(c.hair);
+    const tp = surface(c.top);
+    const bt = surface(c.bottom);
+    return {
+        ink: exports.INK_COLOR,
+        'skin.base': sk.base, 'skin.shade': sk.shade, 'skin.deep': sk.deep, 'skin.hi': sk.hi, 'skin.blush': sk.blush, 'skin.lip': sk.lip,
+        'hair.base': hr.base, 'hair.shade': hr.shade, 'hair.deep': hr.deep, 'hair.hi': hr.hi, 'hair.line': mix(hr.line, exports.INK_COLOR, 0.6),
+        'top.base': tp.base, 'top.shade': tp.shade, 'top.deep': tp.deep, 'top.hi': tp.hi, 'top.line': tp.line,
+        'top.trim': mix(tp.base, tp.deep, 0.55),
+        'bottom.base': bt.base, 'bottom.shade': bt.shade, 'bottom.deep': bt.deep, 'bottom.hi': bt.hi, 'bottom.line': bt.line,
+        'bottom.stitch': hexToHsl(c.bottom)[2] > 0.55 ? mix(c.bottom, '#8a6a3a', 0.5) : mix(c.bottom, '#e8d9a8', 0.55),
+        'eye.white': '#FFFFFF', 'eye.iris': '#6B4226', 'eye.irisHi': '#B07A4A', 'eye.irisDeep': '#3A2012', 'eye.pupil': '#1A0F0A',
+        'shoe.base': '#F2EFE8', 'shoe.shade': '#D5CFC2', 'shoe.accent': '#4A6E9C', 'shoe.sole': '#FFFFFF', 'shoe.line': exports.INK_COLOR,
+        'glass.frame': '#2B2630', 'glass.lens': '#CFE6F5',
+        'shirt.base': '#F6F3EC', 'shirt.shade': '#D9D3C6',
+        accent: '#B23A48',
+        metal: '#D9C27A',
+        white: '#FFFFFF',
+    };
+}
+
+},
+"src/lib/avatar/v2/params.ts": function(module, exports, __r) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.DEFAULT_INPUT = exports.isFemaleSide = exports.OUTFIT_TABLE = void 0;
+exports.outfitId = outfitId;
+exports.convertOutfitIndex = convertOutfitIndex;
+exports.colorsOf = colorsOf;
+exports.derive = derive;
+exports.geometryKey = geometryKey;
+exports.toInput = toInput;
+// 參數相容層:舊的 FaceConfig(v2 格式)+ build / height → 引擎內部參數。
+// 不新增使用者滑桿,也不改資料庫格式;所有新參數都由既有參數推導。
+const capture_ts_1 = __r("src/lib/capture.ts");
+const geom_ts_1 = __r("src/lib/avatar/v2/geom.ts");
+exports.OUTFIT_TABLE = {
+    male: ['tank', 'tee_shorts', 'tee_pants', 'long_pants', 'casual', 'formal'],
+    female: ['tank', 'tee_shorts', 'long_pants', 'casual_skirt', 'formal', 'dress'],
+};
+const isFemaleSide = (gender) => gender >= capture_ts_1.GENDER_STEPS / 2;
+exports.isFemaleSide = isFemaleSide;
+function outfitId(index, female) {
+    const t = female ? exports.OUTFIT_TABLE.female : exports.OUTFIT_TABLE.male;
+    return t[(0, geom_ts_1.clamp)(Math.round(index), 0, t.length - 1)];
+}
+const OUTFIT_FALLBACK = {
+    tee_pants: ['long_pants', 'tee_shorts'],
+    casual: ['casual_skirt', 'long_pants'],
+    casual_skirt: ['casual', 'long_pants'],
+    dress: ['formal', 'casual_skirt'],
+};
+/** 性別側改變時,把舊索引換成「同一件衣服」在另一側的索引;對面沒有的款式用最接近的 */
+function convertOutfitIndex(index, fromFemale, toFemale) {
+    if (fromFemale === toFemale)
+        return index;
+    const id = outfitId(index, fromFemale);
+    const to = toFemale ? exports.OUTFIT_TABLE.female : exports.OUTFIT_TABLE.male;
+    const direct = to.indexOf(id);
+    if (direct >= 0)
+        return direct;
+    for (const alt of OUTFIT_FALLBACK[id] ?? []) {
+        const i = to.indexOf(alt);
+        if (i >= 0)
+            return i;
+    }
+    return Math.min(index, to.length - 1);
+}
+// ───────── 顏色 ─────────
+function colorsOf(inp) {
+    const skinList = (0, capture_ts_1.skinPalette)(inp.region);
+    return {
+        skin: skinList[(0, geom_ts_1.clamp)(inp.skin, 0, skinList.length - 1)],
+        hair: capture_ts_1.HAIR_COLORS[(0, geom_ts_1.clamp)(inp.hairColor, 0, capture_ts_1.HAIR_COLORS.length - 1)],
+        top: (0, capture_ts_1.clothColor)(inp.topHue, inp.topLight),
+        bottom: (0, capture_ts_1.clothColor)(inp.botHue, inp.botLight),
+    };
+}
+// ───────── 推導參數 ─────────
+const lerpTable = (table, v) => {
+    if (v <= table[0][0])
+        return table[0][1];
+    for (let i = 1; i < table.length; i++) {
+        if (v <= table[i][0]) {
+            const [x0, y0] = table[i - 1];
+            const [x1, y1] = table[i];
+            return (0, geom_ts_1.lerp)(y0, y1, (v - x0) / (x1 - x0));
+        }
+    }
+    return table[table.length - 1][1];
+};
+/** 年紀 → 頭身(兒童頭大);成年值由風格決定 */
+const HEAD_RATIO_BY_YEARS = [[5, 0.72], [10, 0.82], [15, 0.94], [20, 1]];
+/** 年紀 → 身高比例 */
+const STATURE_BY_YEARS = [[5, 0.6], [10, 0.76], [15, 0.93], [20, 1]];
+function derive(inp, style) {
+    const genderT = (0, geom_ts_1.clamp)(inp.gender / (capture_ts_1.GENDER_STEPS - 1));
+    const years = inp.years ?? (0, capture_ts_1.stageToYears)(inp.age);
+    const maturity = (0, geom_ts_1.smoothstep)(5, 22, years);
+    const elder = (0, geom_ts_1.smoothstep)(45, 80, years);
+    const buildN = (0, geom_ts_1.clamp)((inp.build - 0.5) * 2, -1, 1);
+    const heightN = (0, geom_ts_1.clamp)((inp.height - 0.5) * 2, -1, 1);
+    const figureA = (0, geom_ts_1.clamp)(inp.figure / 3);
+    // 頭身:成年基準 × 年紀係數;高 → 頭相對小(頭身多),矮 → 頭相對大;女生略小一點
+    const headRatio = style.headRatioAdult * lerpTable(HEAD_RATIO_BY_YEARS, years) +
+        0.42 * heightN * maturity -
+        0.12 * genderT * maturity -
+        0.1 * elder;
+    const statureBase = (0, geom_ts_1.lerp)(1080, 1300, (0, geom_ts_1.clamp)(inp.height)) * (0, geom_ts_1.lerp)(1, 0.955, genderT * maturity);
+    const stature = statureBase * lerpTable(STATURE_BY_YEARS, years) * (1 - 0.05 * elder);
+    const faceWidth = (1 - 0.04 * genderT) * (1 + 0.11 * buildN) * (1 + 0.04 * (1 - maturity));
+    const jawWidth = (0, geom_ts_1.lerp)(1.1, 0.84, genderT) * (1 + 0.16 * buildN) * (0, geom_ts_1.lerp)(0.82, 1, maturity);
+    const jawRoundness = (0, geom_ts_1.clamp)((0, geom_ts_1.lerp)(0.34, 0.74, genderT) + 0.28 * (1 - maturity) + 0.14 * buildN);
+    const cheekVolume = (0.012 + 0.03 * Math.max(0, buildN) + 0.02 * (1 - maturity)) * (1 + 0.25 * genderT) - 0.012 * Math.max(0, -buildN);
+    const neckWidth = (0, geom_ts_1.lerp)(1.06, 0.84, genderT) * (1 + 0.24 * buildN) * (0, geom_ts_1.lerp)(0.82, 1, maturity) * (1 + 0.1 * elder);
+    const featureSpacing = (0, geom_ts_1.lerp)(1, 1.1, 1 - maturity) * (0, geom_ts_1.lerp)(1, 1.04, genderT) * (1 + 0.05 * buildN);
+    const facialMaturity = maturity;
+    const eyeScale = Math.min(1.12, (0, geom_ts_1.lerp)(1.0, 1.08, 1 - maturity) * (0, geom_ts_1.lerp)(1, 1.06, genderT) * (1 - 0.06 * elder));
+    return {
+        genderT, maturity, elder, buildN, heightN, figureA, headRatio, stature,
+        faceWidth, jawWidth, jawRoundness, cheekVolume, neckWidth, featureSpacing, facialMaturity, eyeScale,
+    };
+}
+/** 幾何快取 key:只含會改變形狀的參數(不含顏色) */
+function geometryKey(inp, styleId) {
+    const years = inp.years ?? (0, capture_ts_1.stageToYears)(inp.age);
+    return [
+        styleId, inp.gender, Math.round(years), inp.hair, inp.hairTexture, outfitId(inp.outfit, (0, exports.isFemaleSide)(inp.gender)),
+        inp.figure, Math.round(inp.build * 100), Math.round(inp.height * 100), inp.glasses ? 1 : 0,
+    ].join('|');
+}
+exports.DEFAULT_INPUT = {
+    gender: 1, age: 3, skin: 2, hair: 2, hairTexture: 0, hairColor: 1, topHue: 11, topLight: 1, botHue: 10, botLight: 0,
+    outfit: 2, figure: 0, build: 0.5, height: 0.5, glasses: false, region: 'asia',
+};
+/** FaceConfig(可為 null)+ 其他欄位 → 引擎輸入 */
+function toInput(face, extra = {}) {
+    return {
+        ...exports.DEFAULT_INPUT,
+        ...(face ?? {}),
+        build: extra.build ?? 0.5,
+        height: extra.height ?? 0.5,
+        glasses: extra.glasses ?? false,
+        region: extra.region ?? 'asia',
+    };
+}
+
+},
+"src/lib/capture.ts": function(module, exports, __r) {
+"use strict";
+// 快速記錄用的純邏輯:性別、身高、調色盤、選項。沒有任何 UI 與儲存,方便單獨檢查。
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.FIGURE_LABELS = exports.FIGURE_STEPS = exports.AGE_MAX_YEARS = exports.AGE_MIN_YEARS = exports.DEFAULT_AGE_STAGE = exports.AGE_STAGES = exports.DISC_AXES = exports.DEFAULT_OUTFIT = exports.PANTS_FRAC = exports.SLEEVE_FRAC = exports.DRESS_INDEX = exports.FORMAL_INDEX = exports.FEMALE_OUTFIT = exports.MALE_OUTFIT = exports.FEMALE_TEXTURE = exports.FEMALE_LENGTH = exports.MALE_HAIR = exports.HAIR_STYLES = exports.HAIR_COLORS = exports.SHOW_HAIR_COLOR = exports.COLOR_STEPS = exports.NEUTRALS = exports.LIGHT_STEPS = exports.HUE_STEPS = exports.DEFAULT_REGION = exports.BUILD_LABELS = exports.ROUGH_HEIGHT = exports.GENDER_STEPS = void 0;
+exports.isFemale = isFemale;
+exports.heightRange = heightRange;
+exports.heightCm = heightCm;
+exports.heightToT = heightToT;
+exports.roughIndex = roughIndex;
+exports.roughToT = roughToT;
+exports.buildIndex = buildIndex;
+exports.buildToValue = buildToValue;
+exports.lerpHex = lerpHex;
+exports.hslToHex = hslToHex;
+exports.skinPalette = skinPalette;
+exports.clothColor = clothColor;
+exports.hueTrack = hueTrack;
+exports.colorName = colorName;
+exports.yearsToStage = yearsToStage;
+exports.stageToYears = stageToYears;
+// ---------- 性別 ----------
+/** 性別滑桿 8 段:0–3 偏男,4–7 偏女。 */
+exports.GENDER_STEPS = 8;
+function isFemale(gender) {
+    return gender >= exports.GENDER_STEPS / 2;
+}
+// ---------- 身高 ----------
+const MALE_RANGE = [150, 190]; // 性別段 0
+const FEMALE_RANGE = [140, 180]; // 性別段 7
+/** 身高範圍隨性別滑桿線性內插。 */
+function heightRange(gender) {
+    const t = Math.min(1, Math.max(0, gender / (exports.GENDER_STEPS - 1)));
+    return [
+        Math.round(MALE_RANGE[0] + (FEMALE_RANGE[0] - MALE_RANGE[0]) * t),
+        Math.round(MALE_RANGE[1] + (FEMALE_RANGE[1] - MALE_RANGE[1]) * t),
+    ];
+}
+/** t:0 到 1 的相對身高(存進 people.height)。 */
+function heightCm(gender, t) {
+    const [lo, hi] = heightRange(gender);
+    return Math.round(lo + Math.min(1, Math.max(0, t)) * (hi - lo));
+}
+function heightToT(gender, cm) {
+    const [lo, hi] = heightRange(gender);
+    return Math.min(1, Math.max(0, (cm - lo) / (hi - lo)));
+}
+exports.ROUGH_HEIGHT = ['矮', '差不多', '高', '很高'];
+function roughIndex(t) {
+    return Math.min(exports.ROUGH_HEIGHT.length - 1, Math.max(0, Math.round(t * (exports.ROUGH_HEIGHT.length - 1))));
+}
+function roughToT(index) {
+    return index / (exports.ROUGH_HEIGHT.length - 1);
+}
+// ---------- 體型 ----------
+exports.BUILD_LABELS = ['瘦', '偏瘦', '普通', '偏壯', '壯'];
+function buildIndex(build) {
+    return Math.min(exports.BUILD_LABELS.length - 1, Math.max(0, Math.round(build * (exports.BUILD_LABELS.length - 1))));
+}
+function buildToValue(index) {
+    return index / (exports.BUILD_LABELS.length - 1);
+}
+// ---------- 顏色 ----------
+function hex(n) {
+    return Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, '0');
+}
+function lerpHex(a, b, t) {
+    const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+    const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+    return '#' + pa.map((v, i) => hex(v + (pb[i] - v) * t)).join('');
+}
+function hslToHex(h, s, l) {
+    const a = s * Math.min(l, 1 - l);
+    const f = (n) => {
+        const k = (n + h / 30) % 12;
+        return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    };
+    return '#' + [f(0), f(8), f(4)].map((v) => hex(v * 255)).join('');
+}
+// 膚色:統一 8 段自然膚色;依地區在某一段範圍多 3 段細分。
+const SKIN_BASE = ['#FFE3D0', '#F9D3B8', '#F1C19E', '#E3A97C', '#C98B5E', '#A8683F', '#7A4A2B', '#4F2E1B'];
+exports.DEFAULT_REGION = 'asia';
+function skinPalette(region = exports.DEFAULT_REGION) {
+    // 亞洲:在偏淺到中間(第 2–5 段之間)多 3 段;其他地區:在偏深(第 5–8 段之間)多 3 段
+    const insertAfter = region === 'asia' ? [1, 2, 3] : [4, 5, 6];
+    const out = [];
+    SKIN_BASE.forEach((c, i) => {
+        out.push(c);
+        if (insertAfter.includes(i))
+            out.push(lerpHex(c, SKIN_BASE[i + 1], 0.5));
+    });
+    return out;
+}
+exports.HUE_STEPS = 12;
+exports.LIGHT_STEPS = 2;
+const LIGHTNESS = [0.34, 0.68]; // 0 = 暗,1 = 亮;拖色相滑桿時手指往下 = 暗、往上 = 亮
+/** 滑桿最左邊 1/5(3 格)是黑、灰、白,其餘 12 格是色相。 */
+exports.NEUTRALS = ['#1F1F1F', '#8A8A8F', '#F4F4F5'];
+exports.COLOR_STEPS = exports.NEUTRALS.length + exports.HUE_STEPS; // 15
+/** 衣服顏色:前 3 格是黑灰白(不分亮暗),之後是色相 12 段 × 亮度 2 階。 */
+function clothColor(idx, light) {
+    if (idx < exports.NEUTRALS.length)
+        return exports.NEUTRALS[Math.max(0, idx)];
+    const h = idx - exports.NEUTRALS.length;
+    return hslToHex((h * 360) / exports.HUE_STEPS, 0.65, LIGHTNESS[Math.min(exports.LIGHT_STEPS - 1, Math.max(0, light))]);
+}
+function hueTrack(light) {
+    return Array.from({ length: exports.COLOR_STEPS }, (_, i) => clothColor(i, light));
+}
+function colorName(idx, light) {
+    if (idx < exports.NEUTRALS.length)
+        return ['黑', '灰', '白'][idx];
+    return `${['紅', '橘', '黃', '黃綠', '綠', '青綠', '青', '天藍', '藍', '紫', '洋紅', '粉紅'][idx - exports.NEUTRALS.length]}・${light ? '亮' : '暗'}`;
+}
+/** 髮色滑桿先關閉(用預設髮色),之後要開再把這個改成 true。 */
+exports.SHOW_HAIR_COLOR = false;
+/** 髮色:10 段單一光譜,不做亮度維度。 */
+exports.HAIR_COLORS = [
+    '#1A1A1A',
+    '#3B2A20',
+    '#5A3A22',
+    '#8B5A2B',
+    '#C19A4B',
+    '#E6C98A',
+    '#B7472A',
+    '#8E8E93',
+    '#E5E5EA',
+    '#7C3AED',
+];
+// ---------- 髮型與服裝 ----------
+/** 髮型滑桿,由左到右(男女共用)。 */
+exports.HAIR_STYLES = ['光頭', '寸頭', '短髮', '油頭', '長髮'];
+exports.MALE_HAIR = exports.HAIR_STYLES;
+exports.FEMALE_LENGTH = ['短', '中', '長'];
+exports.FEMALE_TEXTURE = ['直', '卷'];
+// 服裝滑桿,由左到右。男:汗衫 → … → Casual → 正裝;女:小可愛 → … → Casual → 正裝 → 禮服(禮服在最右邊)。
+exports.MALE_OUTFIT = ['汗衫', '短短', '短長', '長長', 'Casual', '正裝']; // 上衣袖長 + 褲長
+exports.FEMALE_OUTFIT = ['小可愛', '短褲', '長長', 'Casual', '正裝', '禮服'];
+/** 正裝與女生禮服在滑桿上的位置。 */
+exports.FORMAL_INDEX = { male: 5, female: 4 };
+exports.DRESS_INDEX = 5;
+/** 袖長比例(0 = 無袖)與褲長比例(0 = 裙子 / 禮服),依服裝索引。 */
+exports.SLEEVE_FRAC = { male: [0, 0.42, 0.42, 0.95, 0.7, 0.95], female: [0, 0.42, 0.95, 0.7, 0.95, 0] };
+exports.PANTS_FRAC = { male: [0.42, 0.42, 1, 1, 0.78, 1], female: [0.62, 0.62, 1, 0.78, 1, 0] };
+/** 預設服裝:男 短長、女 短褲。 */
+exports.DEFAULT_OUTFIT = { male: 2, female: 1 };
+exports.DISC_AXES = [
+    { label: '熟悉度', low: '不熟', high: '很熟' },
+    { label: '喜不喜歡', low: '不喜歡', high: '喜歡' },
+    { label: '年紀', low: '年輕', high: '年長' },
+];
+// ---------- 年紀階段 ----------
+/** 年紀滑桿的 6 個階段,每個階段的外觀設計不同(設計稿之後再補,目前共用同一個預設小人)。 */
+exports.AGE_STAGES = ['10歲以下', '10–15', '15–20', '20–30', '30–35', '35以上'];
+exports.DEFAULT_AGE_STAGE = 3;
+// 進階年紀:直接選歲數(5–80),階段由歲數推出來;粗略模式只選階段
+exports.AGE_MIN_YEARS = 5;
+exports.AGE_MAX_YEARS = 80;
+const STAGE_MID_YEARS = [8, 13, 18, 25, 33, 45];
+function yearsToStage(y) {
+    if (y < 10)
+        return 0;
+    if (y < 15)
+        return 1;
+    if (y < 20)
+        return 2;
+    if (y < 30)
+        return 3;
+    if (y < 35)
+        return 4;
+    return 5;
+}
+function stageToYears(stage) {
+    return STAGE_MID_YEARS[Math.min(5, Math.max(0, stage))];
+}
+/** 身材:男女各一條,0 = 一般,往上越明顯。 */
+exports.FIGURE_STEPS = 4;
+exports.FIGURE_LABELS = ['一般', '稍明顯', '明顯', '很明顯'];
+
+},
+"src/lib/avatar/v2/rig.ts": function(module, exports, __r) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.shoulderJointX = exports.VIEW = exports.GROUND_Y = exports.CANVAS_W = void 0;
+exports.faceLayout = faceLayout;
+exports.halfWidthAt = halfWidthAt;
+exports.computeRig = computeRig;
+// 共同 Rig:所有風格、性別、年紀共用的人物座標規格。
+// 長度單位 u = 頭高。頭部用獨立的局部座標(頭頂 y=0、下巴 y=1、中線 x=0),
+// 再由 Hh 與頭頂位置換成畫布座標,所以頭怎麼縮放,五官與髮型都跟著走。
+const geom_ts_1 = __r("src/lib/avatar/v2/geom.ts");
+exports.CANVAS_W = 1000;
+exports.GROUND_Y = 1440;
+/** 預留頭頂空間:最高的人 + 髮型體積 */
+exports.VIEW = { x: 0, y: 90, w: 1000, h: 1400 };
+/** 臉的版面(男女、年紀、胖瘦連續變化) */
+function faceLayout(d) {
+    const { faceWidth: fw, jawWidth: jw, jawRoundness: jr, cheekVolume: cv, maturity: m, genderT: g } = d;
+    const right = [
+        [0, 0],
+        [0.15 * fw, 0.006],
+        [0.275 * fw, 0.04],
+        [0.355 * fw, 0.115],
+        [0.392 * fw, 0.23],
+        [0.4 * fw + cv, 0.42],
+        [0.372 * fw + cv * 1.3, 0.63],
+        [0.3 * jw * (0, geom_ts_1.lerp)(1, 0.94, jr), 0.83 - 0.035 * jr],
+        [0.152 * jw * (0.82 + 0.34 * jr), 0.968 - 0.012 * jr],
+        [0, 1],
+    ];
+    const outline = (0, geom_ts_1.symmetric)(right);
+    const eyeY = 0.5 + 0.06 * (1 - m) + 0.012 * g;
+    return {
+        outline,
+        eyeX: 0.19 * d.featureSpacing,
+        eyeY,
+        eyeRx: 0.098 * d.eyeScale,
+        eyeRy: 0.106 * d.eyeScale,
+        browY: eyeY - 0.12 - 0.01 * (1 - g),
+        browX: 0.19 * d.featureSpacing,
+        browW: 0.115,
+        noseY: eyeY + 0.175,
+        mouthY: 0.79 - 0.03 * (1 - m),
+        mouthW: 0.1 + 0.01 * (1 - g),
+        earX: 0.4 * fw + cv + 0.004,
+        earY: eyeY + 0.1,
+        earH: 0.24,
+        hairlineY: 0.185 + 0.03 * d.elder * (1 - g) - 0.01 * (1 - m),
+        templeX: 0.385 * fw,
+        templeY: 0.19,
+        skullR: 0.4 * fw,
+        jawX: 0.3 * jw * (0, geom_ts_1.lerp)(1, 0.94, jr),
+        jawY: 0.83 - 0.035 * jr,
+    };
+}
+/** 臉輪廓在高度 y 的半寬(線性內插輪廓右半邊) */
+function halfWidthAt(face, y) {
+    const n = face.outline.length;
+    const half = (n + 1) / 2; // 右半邊含頭頂與下巴
+    let prev = face.outline[0];
+    for (let i = 1; i < half + 0; i++) {
+        const p = face.outline[i];
+        if (y <= p[1] || i === half - 1) {
+            const t = (0, geom_ts_1.clamp)((y - prev[1]) / Math.max(1e-6, p[1] - prev[1]));
+            return (0, geom_ts_1.lerp)(prev[0], p[0], t);
+        }
+        prev = p;
+    }
+    return 0;
+}
+/** 肩關節的 x(u):讓手臂外緣剛好落在肩寬上 */
+const shoulderJointX = (w) => w.shoulder - w.arm0 * 0.95;
+exports.shoulderJointX = shoulderJointX;
+function computeRig(d, style, figure = 0) {
+    const S = d.stature;
+    const hr = d.headRatio;
+    const Hh = S / hr;
+    const cx = exports.CANVAS_W / 2;
+    const top = exports.GROUND_Y - S;
+    const g = d.genderT;
+    const m = d.maturity;
+    const b = d.buildN;
+    const fa = d.figureA;
+    const P = (x, y) => [cx + x * Hh, top + y * Hh];
+    // 垂直:頭到胯下的軀幹長度固定在 u 單位(頭身比小的人腿就短),腿吸收剩下的長度
+    const torsoK = (0, geom_ts_1.lerp)(0.92, 1, m) + 0.05 * d.heightN;
+    const ty = (v) => 1 + (v - 1) * torsoK;
+    const crotch = ty(2.72);
+    const sole = hr;
+    const ankle = sole - (0, geom_ts_1.lerp)(0.3, 0.27, m);
+    const y = {
+        chin: 1,
+        neckBase: ty(1.2),
+        shoulder: ty((0, geom_ts_1.lerp)(1.27, 1.3, g)),
+        armpit: ty(1.64),
+        chest: ty((0, geom_ts_1.lerp)(1.84, 1.88, g)),
+        waist: ty((0, geom_ts_1.lerp)(2.14, 2.1, g)),
+        hip: ty((0, geom_ts_1.lerp)(2.42, 2.44, g)),
+        crotch,
+        knee: (0, geom_ts_1.lerp)(crotch, ankle, 0.5),
+        ankle,
+        sole,
+    };
+    // 水平半寬
+    const wf = (0, geom_ts_1.lerp)(0.8, 1, m);
+    const pos = Math.max(0, b);
+    const neg = Math.min(0, b);
+    const w = {
+        neck: 0.2 * d.neckWidth,
+        shoulder: (0, geom_ts_1.lerp)(0.8, 0.63, g) * wf * (1 + 0.1 * b) * (1 + 0.09 * fa * (1 - g)) * (1 - 0.03 * d.elder),
+        armpit: (0, geom_ts_1.lerp)(0.55, 0.46, g) * wf * (1 + 0.18 * b),
+        chest: (0, geom_ts_1.lerp)(0.6, 0.5, g) * wf * (1 + 0.2 * b) * (1 + fa * (0, geom_ts_1.lerp)(0.12, 0.13, g)),
+        waist: (0, geom_ts_1.lerp)(0.5, 0.385, g) * wf * (1 + 0.5 * pos + 0.28 * neg) * (1 - 0.11 * fa * g) * (1 + 0.04 * d.elder),
+        hip: (0, geom_ts_1.lerp)(0.54, 0.62, g) * wf * (1 + 0.3 * b) * (1 + 0.1 * fa * g),
+        thigh: (0, geom_ts_1.lerp)(0.27, 0.31, g) * wf * (1 + 0.36 * b),
+        knee: (0, geom_ts_1.lerp)(0.185, 0.18, g) * wf * (1 + 0.26 * b),
+        ankle: (0, geom_ts_1.lerp)(0.115, 0.1, g) * wf * (1 + 0.12 * b),
+        arm0: (0, geom_ts_1.lerp)(0.17, 0.125, g) * wf * (1 + 0.36 * b) * (1 + 0.32 * fa * (1 - g)),
+        arm1: (0, geom_ts_1.lerp)(0.135, 0.105, g) * wf * (1 + 0.26 * b) * (1 + 0.18 * fa * (1 - g)),
+        arm2: (0, geom_ts_1.lerp)(0.088, 0.072, g) * wf * (1 + 0.12 * b),
+    };
+    const armAngle = 0.1 + 0.05 * b;
+    const armLen = 0.255 * hr + 0.02;
+    const legCx = (yy) => (0, geom_ts_1.lerp)(w.hip * 0.5, w.hip * 0.46, (0, geom_ts_1.clamp)((yy - y.crotch) / (y.ankle - y.crotch)));
+    const face = faceLayout(d);
+    const A = {};
+    const set = (k, p) => (A[k] = p);
+    set('headTop', P(0, 0));
+    set('hairline', P(0, face.hairlineY));
+    set('templeL', P(-face.templeX, face.templeY));
+    set('templeR', P(face.templeX, face.templeY));
+    set('earL', P(-face.earX, face.earY));
+    set('earR', P(face.earX, face.earY));
+    set('eyeL', P(-face.eyeX, face.eyeY));
+    set('eyeR', P(face.eyeX, face.eyeY));
+    set('jawL', P(-face.jawX, face.jawY));
+    set('jawR', P(face.jawX, face.jawY));
+    set('chin', P(0, 1));
+    set('neck', P(0, y.neckBase));
+    set('shoulderL', P(-(0, exports.shoulderJointX)(w), y.shoulder + 0.16));
+    set('shoulderR', P((0, exports.shoulderJointX)(w), y.shoulder + 0.16));
+    set('chest', P(0, y.chest));
+    set('waist', P(0, y.waist));
+    set('hip', P(0, y.hip));
+    set('crotch', P(0, y.crotch));
+    for (const s of [-1, 1]) {
+        const tag = s < 0 ? 'L' : 'R';
+        const jx = s * (0, exports.shoulderJointX)(w);
+        const jy = y.shoulder + 0.16;
+        const dx = Math.sin(armAngle);
+        const dy = Math.cos(armAngle);
+        set(`elbow${tag}`, P(jx + s * dx * armLen * 0.52, jy + dy * armLen * 0.52));
+        set(`wrist${tag}`, P(jx + s * dx * armLen, jy + dy * armLen));
+        set(`knee${tag}`, P(s * legCx(y.knee), y.knee));
+        set(`ankle${tag}`, P(s * legCx(y.ankle), y.ankle));
+    }
+    void style;
+    void figure;
+    return { face, S, Hh, cx, top, groundY: exports.GROUND_Y, anchors: A, P, w, y, armAngle, armLen, legCx };
+}
+
+},
+"src/lib/avatar/v2/parts/body.ts": function(module, exports, __r) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.torsoPath = void 0;
+exports.torsoOutline = torsoOutline;
+exports.torso = torso;
+exports.armFrame = armFrame;
+exports.armWidthAt = armWidthAt;
+exports.legHalfAt = legHalfAt;
+exports.armGeo = armGeo;
+exports.arms = arms;
+exports.legs = legs;
+exports.shoes = shoes;
+// 身體:軀幹(含脖子)、手臂與手、腿、鞋。全部由 Rig 的剖面寬度與高度生成,
+// 胖瘦、身材、性別、年紀改變 Rig 時,輪廓自動跟著變(控制點數量與順序固定)。
+const geom_ts_1 = __r("src/lib/avatar/v2/geom.ts");
+const rig_ts_1 = __r("src/lib/avatar/v2/rig.ts");
+const util_ts_1 = __r("src/lib/avatar/v2/parts/util.ts");
+/** 軀幹輪廓(u 單位,封閉、左右對稱) */
+function torsoOutline(rig) {
+    const { w, y } = rig;
+    const right = [
+        [0, 0.85],
+        [w.neck, 0.88],
+        [w.neck * 1.05, y.neckBase],
+        [w.neck + (w.shoulder - w.neck) * 0.55, y.shoulder - 0.04],
+        [w.shoulder * 0.93, y.shoulder + 0.07],
+        [w.armpit, y.armpit],
+        [w.chest, y.chest],
+        [w.waist, y.waist],
+        [w.hip, y.hip],
+        [w.hip * 0.9, y.crotch - 0.02],
+        [0, y.crotch + 0.04],
+    ];
+    return (0, geom_ts_1.symmetric)(right);
+}
+const toCanvas = (rig, pts) => pts.map((p) => {
+    const q = rig.P(p[0], p[1]);
+    return p.length > 2 ? [q[0], q[1], p[2]] : q;
+});
+const torsoPath = (rig) => (0, geom_ts_1.smooth)(toCanvas(rig, torsoOutline(rig)));
+exports.torsoPath = torsoPath;
+function torso(rig, c) {
+    const d = (0, exports.torsoPath)(rig);
+    const { Hh } = rig;
+    // 下巴投在脖子上的陰影:把臉的輪廓往下平移
+    const faceD = (0, geom_ts_1.smooth)(toCanvas(rig, rig.face.outline));
+    const neckShadow = (0, util_ts_1.P_)(faceD, { fill: 'skin.shade', tf: [0, Hh * 0.13] });
+    const collar = (0, util_ts_1.stroke)((0, geom_ts_1.smooth)(toCanvas(rig, [[-rig.w.neck * 1.0, rig.y.neckBase - 0.03], [0, rig.y.neckBase + 0.1], [rig.w.neck * 1.0, rig.y.neckBase - 0.03]]), false), 'skin.deep', c.swd, 0.7);
+    return (0, util_ts_1.shaded)(d, c, { base: 'skin.base', shade: 'skin.shade', shift: [-Hh * 0.05, 0], extras: [neckShadow, collar] });
+}
+/** 手臂座標系:J 肩關節、dir 沿手臂方向、n 朝外法線(u 單位);at(t, off) = 沿臂 t(0–1)、朝外偏移 off */
+function armFrame(rig, side) {
+    const { w, y, armAngle: th, armLen: L } = rig;
+    const J = [side * (0, rig_ts_1.shoulderJointX)(w), y.shoulder + 0.16];
+    const dir = [side * Math.sin(th), Math.cos(th)];
+    const n = [side * Math.cos(th), -Math.sin(th)];
+    const at = (t, off, extra = 0) => [J[0] + dir[0] * (L * t + extra) + n[0] * off, J[1] + dir[1] * (L * t + extra) + n[1] * off];
+    return { J, dir, n, at, L };
+}
+/** 手臂在 t(0–1)處的半寬(u) */
+function armWidthAt(rig, t) {
+    const { arm0, arm1, arm2 } = rig.w;
+    const fore = (arm1 + arm2) * 0.5 * 1.05;
+    if (t <= 0.26)
+        return arm0 * (1 + (0.98 / 1.0 - 1) * (t / 0.26));
+    if (t <= 0.52)
+        return arm0 * 0.98 + (arm1 - arm0 * 0.98) * ((t - 0.26) / 0.26);
+    if (t <= 0.76)
+        return arm1 + (fore - arm1) * ((t - 0.52) / 0.24);
+    return fore + (arm2 - fore) * ((t - 0.76) / 0.24);
+}
+/** 腿在高度 yy(u)的半寬與中心 */
+function legHalfAt(rig, yy) {
+    const { w, y } = rig;
+    const y35 = y.crotch + (y.knee - y.crotch) * 0.55;
+    const y75 = y.knee + (y.ankle - y.knee) * 0.42;
+    const thighMid = w.thigh * 0.62 + w.knee * 0.38;
+    const calf = w.knee * 0.95;
+    const T = [[y.hip, w.thigh], [y35, thighMid], [y.knee, w.knee], [y75, calf], [y.ankle, w.ankle]];
+    if (yy <= T[0][0])
+        return T[0][1];
+    for (let i = 1; i < T.length; i++) {
+        if (yy <= T[i][0])
+            return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * ((yy - T[i - 1][0]) / (T[i][0] - T[i - 1][0]));
+    }
+    return w.ankle;
+}
+/** 右手臂的控制點(u 單位);左手臂用 side=-1 鏡射 */
+function armGeo(rig, side) {
+    const { w, y, armAngle: th, armLen: L } = rig;
+    const s = side;
+    const J = [s * (0, rig_ts_1.shoulderJointX)(w), y.shoulder + 0.16];
+    const dir = [s * Math.sin(th), Math.cos(th)];
+    const n = [s * Math.cos(th), -Math.sin(th)]; // 朝外
+    const at = (t, off, base = J, extra = 0) => [
+        base[0] + dir[0] * (L * t + extra) + n[0] * off,
+        base[1] + dir[1] * (L * t + extra) + n[1] * off,
+    ];
+    const fore = (w.arm1 + w.arm2) * 0.5 * 1.05;
+    const o = (t, off, extra = 0) => at(t, off, J, extra);
+    const pts = [
+        o(-0.02, w.arm0 * 0.5, -0.1), //            0 肩頂
+        o(0, w.arm0 * 1.02), //                      1 外側三角肌
+        o(0.26, w.arm0 * 0.98), //                   2 外側上臂
+        o(0.52, w.arm1), //                          3 外側手肘
+        o(0.76, fore), //                            4 外側前臂
+        o(1, w.arm2), //                             5 外側手腕
+        o(1, w.arm2 * 1.55, 0.16), //                 6 手背外側
+        o(1, w.arm2 * 1.75, 0.34), //                7 指根外
+        o(1, w.arm2 * 1.2, 0.47), //                 8 指尖外
+        o(1, w.arm2 * 0.1, 0.51), //                 9 指尖中
+        o(1, -w.arm2 * 1.0, 0.46), //                10 指尖內
+        o(1, -w.arm2 * 1.55, 0.29), //               11 拇指根
+        o(1, -w.arm2 * 1.2, 0.14), //                12 手掌內
+        o(1, -w.arm2), //                            13 內側手腕
+        o(0.76, -fore), //                           14 內側前臂
+        o(0.52, -w.arm1), //                         15 內側手肘
+        o(0.26, -w.arm0 * 0.92), //                  16 內側上臂
+        o(0.04, -w.arm0 * 0.85, 0.06), //            17 腋下
+    ];
+    const W = [J[0] + dir[0] * L, J[1] + dir[1] * L];
+    const E = [J[0] + dir[0] * L * 0.52, J[1] + dir[1] * L * 0.52];
+    const tp = (p) => rig.P(p[0], p[1]);
+    const thumbA = tp(at(1, -w.arm2 * 0.9, J, 0.11));
+    const thumbB = tp(at(1, -w.arm2 * 1.15, J, 0.22));
+    const thumbC = tp(at(1, -w.arm2 * 0.8, J, 0.32));
+    const thumb = (0, geom_ts_1.smooth)([thumbA, thumbB, thumbC], false);
+    const creases = [0.55, -0.35].map((o) => {
+        const a = tp(at(1, w.arm2 * o, J, 0.4));
+        const b = tp(at(1, w.arm2 * (o + 0.05), J, 0.5));
+        return (0, geom_ts_1.smooth)([a, b], false);
+    });
+    return { pts, hand: { thumb, creases }, J, E, W };
+}
+function arms(rig, d, c) {
+    const { Hh } = rig;
+    return [-1, 1].map((side) => {
+        const geo = armGeo(rig, side);
+        const dd = (0, geom_ts_1.smooth)(toCanvas(rig, geo.pts));
+        const muscle = [
+            (0, util_ts_1.stroke)((0, geom_ts_1.smooth)([rig.P(geo.J[0] + side * rig.w.arm0 * 0.1, geo.J[1] + 0.5), rig.P(geo.J[0] + side * rig.w.arm0 * 0.5, geo.J[1] + 0.85)], false), 'skin.deep', c.swd, 0.55),
+            (0, util_ts_1.stroke)((0, geom_ts_1.smooth)([rig.P(geo.E[0] - side * rig.w.arm1 * 0.2, geo.E[1] + 0.05), rig.P(geo.E[0] + side * rig.w.arm1 * 0.35, geo.E[1] + 0.13)], false), 'skin.deep', c.swd, 0.5),
+        ];
+        const thumb = (0, util_ts_1.P_)(geo.hand.thumb, { fill: 'none', stroke: 'ink', sw: c.swd });
+        const crease = geo.hand.creases.map((x) => (0, util_ts_1.stroke)(x, 'ink', c.swd * 0.8, 0.65));
+        // 光從左上來:右手臂(畫面右)陰影在右側,左手臂陰影在右側(貼近身體的一側也較暗)
+        const node = (0, util_ts_1.shaded)(dd, c, { base: 'skin.base', shade: 'skin.shade', shift: [-Hh * 0.04, 0], extras: muscle });
+        return (0, util_ts_1.G_)([node, thumb, ...crease]);
+    });
+}
+function legs(rig, c) {
+    const { w, y, legCx } = rig;
+    const yk = y.knee;
+    const y35 = y.crotch + (yk - y.crotch) * 0.55;
+    const y75 = yk + (y.ankle - yk) * 0.42;
+    const calf = w.knee * 0.95 + (w.ankle - w.knee * 0.95) * 0.0;
+    const out = [];
+    for (const s of [-1, 1]) {
+        const m = (x, yy, corner = false) => {
+            const p = rig.P(s * x, yy);
+            return corner ? [p[0], p[1], 1] : p;
+        };
+        const cl = (yy) => legCx(yy);
+        const thighMid = w.thigh * 0.62 + w.knee * 0.38;
+        const pts = [
+            m(cl(y.hip) + w.thigh, y.hip),
+            m(cl(y35) + thighMid, y35),
+            m(cl(yk) + w.knee, yk),
+            m(cl(y75) + calf, y75),
+            m(cl(y.ankle) + w.ankle, y.ankle, true),
+            m(cl(y.ankle) - w.ankle, y.ankle, true),
+            m(cl(y75) - calf * 0.98, y75),
+            m(cl(yk) - w.knee, yk),
+            m(cl(y35) - thighMid, y35),
+            m(0.012, y.crotch + 0.04),
+        ];
+        // 左腿鏡射後順序相反,smooth 不在意方向
+        const d = (0, geom_ts_1.smooth)(pts);
+        out.push((0, util_ts_1.shaded)(d, c, { base: 'skin.base', shade: 'skin.shade', shift: [-rig.Hh * 0.04 * s, 0], extras: [] }));
+    }
+    return out;
+}
+/** 運動鞋(白底 + 彩色鞋面片 + 白膠底) */
+function shoes(rig, c) {
+    const { y, legCx, w } = rig;
+    const out = [];
+    for (const s of [-1, 1]) {
+        const ax = legCx(y.ankle);
+        const aw = Math.max(0.13, w.ankle * 1.25);
+        const sh = y.sole - y.ankle; // 鞋高
+        const p = (dx, dy, corner = false) => {
+            const q = rig.P(s * (ax + dx), y.ankle + dy * (sh / 0.3));
+            return corner ? [q[0], q[1], 1] : q;
+        };
+        const upper = [
+            p(-aw, -0.06, true),
+            p(aw, -0.06, true),
+            p(aw + 0.03, 0.04),
+            p(0.26, 0.1),
+            p(0.42, 0.15),
+            p(0.5, 0.215),
+            p(0.49, 0.3, true),
+            p(-aw - 0.1, 0.3, true),
+            p(-aw - 0.08, 0.14),
+        ];
+        const dUpper = (0, geom_ts_1.smooth)(upper);
+        const sole = [
+            p(-aw - 0.1, 0.24, true),
+            p(0.44, 0.235, true),
+            p(0.51, 0.26),
+            p(0.5, 0.3, true),
+            p(-aw - 0.1, 0.3, true),
+        ];
+        const dSole = (0, geom_ts_1.smooth)(sole);
+        const toeCap = (0, geom_ts_1.smooth)([p(0.27, 0.1), p(0.36, 0.17), p(0.4, 0.23)], false);
+        const accent = (0, geom_ts_1.smooth)([p(-aw - 0.04, 0.1), p(-aw * 0.3, 0.13), p(aw * 0.5, 0.2), p(aw * 0.4, 0.08)], true);
+        const laces = [0.0, 0.05, 0.1].map((o) => (0, geom_ts_1.smooth)([p(-aw * 0.5 + o, 0.0 + o * 0.5, true), p(aw * 0.8 + o, 0.03 + o * 0.5, true)], false));
+        out.push((0, util_ts_1.G_)([
+            (0, util_ts_1.shaded)(dUpper, c, {
+                base: 'shoe.base',
+                shade: 'shoe.shade',
+                shift: [-rig.Hh * 0.03 * s, 0],
+                line: 'shoe.line',
+                extras: [(0, util_ts_1.P_)(accent, { fill: 'shoe.accent' }), (0, util_ts_1.stroke)(toeCap, 'shoe.line', c.swd, 0.8), ...laces.map((l) => (0, util_ts_1.stroke)(l, 'shoe.line', c.swd * 0.8, 0.7))],
+            }),
+            (0, util_ts_1.P_)(dSole, { fill: 'shoe.sole', stroke: 'shoe.line', sw: c.sw * 0.9 }),
+            (0, util_ts_1.outline)(dUpper, c, 'shoe.line'),
+        ]));
+    }
+    return out;
+}
+
+},
+"src/lib/avatar/v2/parts/util.ts": function(module, exports, __r) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.stroke = exports.outline = exports.G_ = exports.P_ = void 0;
+exports.shaded = shaded;
+const P_ = (d, o = {}) => ({ k: 'p', d, ...o });
+exports.P_ = P_;
+const G_ = (kids, clip, op) => ({ k: 'g', kids, clip, op });
+exports.G_ = G_;
+/** 外輪廓(只描邊,蓋在最上面) */
+const outline = (d, c, role = 'ink', sw = c.sw) => (0, exports.P_)(d, { fill: 'none', stroke: role, sw });
+exports.outline = outline;
+/**
+ * 有明暗的色塊:先整片鋪陰影色,再把底色平移後蓋上去,就會在背光側留下一道新月形陰影。
+ * extras 是額外的細節(高光、褶皺…),會被 clip 在輪廓內。
+ */
+function shaded(d, c, o) {
+    const kids = [
+        (0, exports.P_)(d, { fill: o.shade }),
+        (0, exports.P_)(d, { fill: o.base, tf: o.shift }),
+        ...(o.extras ?? []),
+    ];
+    const g = (0, exports.G_)(kids, d);
+    if (o.noLine)
+        return g;
+    return (0, exports.G_)([g, (0, exports.outline)(d, c, o.line ?? 'ink', o.sw ?? c.sw)]);
+}
+/** 細線(褶皺、縫線) */
+const stroke = (d, role, sw, op, dash) => (0, exports.P_)(d, { fill: 'none', stroke: role, sw, op, dash });
+exports.stroke = stroke;
+
+},
+"src/lib/avatar/v2/parts/clothes.ts": function(module, exports, __r) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.OUTFIT_SPECS = void 0;
+exports.clothes = clothes;
+// 服裝:全部由 Rig 剖面生成(貼合身體、跟著胖瘦與身材變形),不是固定素材。
+// 每件衣服由 Base / Shadow(新月形陰影)/ Highlight / Outline / Trim / Pattern / Accessory 疊成;
+// 顏色只用角色名稱(top.* / bottom.*),換色時只重新查表,不重算幾何。
+const geom_ts_1 = __r("src/lib/avatar/v2/geom.ts");
+const body_ts_1 = __r("src/lib/avatar/v2/parts/body.ts");
+const util_ts_1 = __r("src/lib/avatar/v2/parts/util.ts");
+const SPECS = {
+    tank: { top: 'tank', sleeve: 0, bottom: 'pants', hemT: 0.985, denim: true, crease: false },
+    tee_shorts: { top: 'tee', sleeve: 0.34, bottom: 'shorts', hemT: 0.37, denim: false, crease: false },
+    tee_pants: { top: 'tee', sleeve: 0.34, bottom: 'pants', hemT: 0.985, denim: true, crease: false },
+    long_pants: { top: 'hoodie', sleeve: 0.97, bottom: 'pants', hemT: 0.96, denim: false, crease: false, jogger: true },
+    casual: { top: 'shirt', sleeve: 0.82, bottom: 'pants', hemT: 0.975, denim: false, crease: true },
+    casual_skirt: { top: 'blouse', sleeve: 0.72, bottom: 'skirt', hemT: 0.5, denim: false, crease: false },
+    formal: { top: 'jacket', sleeve: 0.98, bottom: 'pants', hemT: 0.985, denim: false, crease: true },
+    dress: { top: 'dress', sleeve: 0, bottom: 'none', hemT: 0, denim: false, crease: false },
+};
+exports.OUTFIT_SPECS = SPECS;
+function clothes(rig, d, id, c) {
+    const spec = SPECS[id];
+    const parts = [];
+    const { w, y, Hh } = rig;
+    const g = d.genderT;
+    const pos = Math.max(0, d.buildN);
+    const e = 0.03 + 0.035 * pos + 0.012 * (1 - g);
+    const toC = (pts) => pts.map((p) => {
+        const q = rig.P(p[0], p[1]);
+        return p.length > 2 ? [q[0], q[1], p[2]] : q;
+    });
+    const D = (pts, closed = true) => (0, geom_ts_1.smooth)(toC(pts), closed);
+    const sym = (right) => (0, geom_ts_1.symmetric)(right);
+    const nb = y.neckBase;
+    // ════════ 下身 ════════
+    if (spec.bottom !== 'none') {
+        const wTop = y.waist - 0.02;
+        const eb = e * 0.55;
+        let shape;
+        const details = [];
+        if (spec.bottom === 'skirt') {
+            const yHem = (0, geom_ts_1.lerp)(y.crotch, y.ankle, spec.hemT) + 0.02;
+            const right = [
+                [0, wTop],
+                [w.waist + eb, wTop + 0.02],
+                [w.hip + eb + 0.02, y.hip],
+                [w.hip + 0.14, (y.hip + yHem) / 2],
+                [w.hip + 0.2, yHem, 1],
+                [w.hip * 0.55, yHem + 0.04],
+                [0, yHem + 0.05],
+            ];
+            shape = sym(right);
+            for (const s of [-1, 1]) {
+                details.push((0, util_ts_1.stroke)(D([[s * w.waist * 0.45, wTop + 0.12], [s * (w.hip * 0.7), (y.hip + yHem) / 2], [s * (w.hip * 0.8 + 0.06), yHem - 0.02]], false), 'bottom.deep', c.swd, 0.45));
+                details.push((0, util_ts_1.stroke)(D([[s * w.waist * 0.1, wTop + 0.12], [s * w.hip * 0.25, (y.hip + yHem) / 2], [s * w.hip * 0.4, yHem + 0.02]], false), 'bottom.deep', c.swd, 0.4));
+            }
+            details.push((0, util_ts_1.P_)(D([[-w.waist - eb, wTop + 0.02], [w.waist + eb, wTop + 0.02], [w.waist + eb + 0.01, wTop + 0.11], [-w.waist - eb - 0.01, wTop + 0.11]]), { fill: 'bottom.shade' }));
+        }
+        else {
+            const yh = (0, geom_ts_1.lerp)(y.crotch, y.ankle, spec.hemT);
+            const cl = rig.legCx;
+            const taper = spec.jogger ? -0.03 : spec.hemT > 0.9 ? 0.012 : 0.02;
+            const ey = e * 0.6;
+            const y35 = y.crotch + (y.knee - y.crotch) * 0.55;
+            const outer = (yy) => [cl(yy) + (0, body_ts_1.legHalfAt)(rig, yy) + ey, yy];
+            const inner = (yy) => [cl(yy) - (0, body_ts_1.legHalfAt)(rig, yy) - ey, yy];
+            const right = [[0, wTop], [w.waist + eb, wTop + 0.02], [w.hip + eb, y.hip], outer(y35)];
+            if (yh > y.knee + 0.1)
+                right.push(outer(y.knee));
+            const hemOut = [cl(yh) + (0, body_ts_1.legHalfAt)(rig, yh) + ey + taper, yh, 1];
+            const hemIn = [cl(yh) - (0, body_ts_1.legHalfAt)(rig, yh) - ey - taper, yh, 1];
+            right.push(hemOut, hemIn);
+            if (yh > y.knee + 0.1)
+                right.push(inner(y.knee));
+            right.push(inner(y35), [0.01, y.crotch + 0.12], [0, y.crotch + 0.13]);
+            // symmetric 需要頭尾在中線:頭 = 腰頂中心,尾 = 胯下中心
+            shape = sym(right);
+            const bandY = wTop + 0.085;
+            details.push((0, util_ts_1.P_)(D([[-w.waist - eb, wTop + 0.02], [w.waist + eb, wTop + 0.02], [w.hip * 0.99 + eb * 0.3, bandY], [-w.hip * 0.99 - eb * 0.3, bandY]]), { fill: 'bottom.shade' }));
+            details.push((0, util_ts_1.stroke)(D([[-w.waist - eb, bandY], [w.waist + eb, bandY]], false), 'bottom.line', c.swd, 0.8));
+            details.push((0, util_ts_1.stroke)(D([[0, bandY], [0, y.crotch + 0.1]], false), 'bottom.line', c.swd, 0.7));
+            details.push((0, util_ts_1.P_)(D([[-0.07, y.crotch - 0.02], [0.07, y.crotch - 0.02], [0, y.crotch + 0.3]]), { fill: 'bottom.deep', op: 0.4 }));
+            for (const s of [-1, 1]) {
+                // 口袋與縫線
+                details.push((0, util_ts_1.stroke)(D([[s * (w.waist * 0.4), bandY], [s * (w.waist * 0.78), bandY + 0.17], [s * (w.hip * 0.99), bandY + 0.15]], false), spec.denim ? 'bottom.stitch' : 'bottom.line', c.swd, 0.9, spec.denim ? '5 4' : undefined));
+                details.push((0, util_ts_1.stroke)(D([[s * (w.hip * 0.99 - 0.02), y.hip + 0.05], [s * (cl(yh) + (0, body_ts_1.legHalfAt)(rig, yh) + ey - 0.02), yh - 0.04]], false), spec.denim ? 'bottom.stitch' : 'bottom.deep', c.swd, 0.7, '5 4'));
+                // 膝蓋皺褶
+                if (yh > y.knee + 0.1) {
+                    const ky = y.knee;
+                    details.push((0, util_ts_1.stroke)(D([[s * (cl(ky) - (0, body_ts_1.legHalfAt)(rig, ky) * 0.7), ky + 0.0], [s * cl(ky), ky + 0.05], [s * (cl(ky) + (0, body_ts_1.legHalfAt)(rig, ky) * 0.7), ky - 0.0]], false), 'bottom.deep', c.swd, 0.5));
+                    details.push((0, util_ts_1.stroke)(D([[s * (cl(ky) - (0, body_ts_1.legHalfAt)(rig, ky) * 0.5), ky + 0.12], [s * cl(ky), ky + 0.15], [s * (cl(ky) + (0, body_ts_1.legHalfAt)(rig, ky) * 0.5), ky + 0.11]], false), 'bottom.deep', c.swd, 0.35));
+                    details.push((0, util_ts_1.stroke)(D([[s * (cl(yh) - (0, body_ts_1.legHalfAt)(rig, yh) - ey), yh - 0.07], [s * (cl(yh) + (0, body_ts_1.legHalfAt)(rig, yh) + ey), yh - 0.07]], false), 'bottom.deep', c.swd, 0.5));
+                }
+                if (spec.crease)
+                    details.push((0, util_ts_1.stroke)(D([[s * cl(y.knee - 0.4), y.hip + 0.3], [s * cl(yh), yh - 0.02]], false), 'bottom.hi', c.swd, 0.45));
+                // 牛仔布紋理(Pattern):細直線
+                if (spec.denim) {
+                    for (let i = 0; i < 6; i++) {
+                        const t = (i + 0.5) / 6;
+                        const xo = cl(y.knee) + (t - 0.5) * 2 * (0, body_ts_1.legHalfAt)(rig, y.knee) * 0.85;
+                        details.push((0, util_ts_1.stroke)(D([[s * xo, y.hip + 0.18], [s * (xo + (t - 0.5) * 0.02), yh - 0.1]], false), 'bottom.deep', 0.9, 0.16));
+                    }
+                }
+                // 大腿高光
+                details.push((0, util_ts_1.stroke)(D([[s * (cl(y35) - 0.03), y.hip + 0.2], [s * (cl(y35) - 0.06), y35 + 0.05]], false), 'bottom.hi', Hh * 0.04, 0.3));
+            }
+        }
+        const dd = D(shape);
+        parts.push({ id: 'bottom', node: (0, util_ts_1.shaded)(dd, c, { base: 'bottom.base', shade: 'bottom.shade', shift: [-Hh * 0.05, 0], line: 'bottom.line', extras: details }) });
+    }
+    // ════════ 上衣 ════════
+    if (spec.top === 'none')
+        return parts;
+    const kind = spec.top;
+    const hemY = {
+        tee: y.hip - 0.02, tank: y.hip - 0.06, hoodie: y.hip + 0.14, shirt: y.hip + 0.1, blouse: y.hip + 0.06, jacket: y.hip + 0.24, dress: 0, none: 0,
+    }[kind];
+    const ease = { tee: e, tank: e * 0.8, hoodie: e * 1.9, shirt: e * 1.3, blouse: e * 1.1, jacket: e * 1.5, dress: e * 0.5, none: 0 }[kind];
+    const shoulderX = (w.neck + (w.shoulder - w.neck) * 0.55) + ease * 0.4;
+    const hemX = (0, geom_ts_1.lerp)(w.waist, w.hip, 0.88) + ease * 0.9;
+    let right;
+    const details = [];
+    if (kind === 'tank' || kind === 'dress') {
+        const strap = (0, geom_ts_1.lerp)(0.15, 0.075, g) * (kind === 'dress' ? 1.1 : 1);
+        const inner = w.neck + 0.05;
+        const dip = kind === 'dress' ? 0.34 : 0.3;
+        const common = [
+            [0, nb + dip],
+            [inner * 0.75, nb + dip - 0.07],
+            [inner, nb + 0.02, 1],
+            [inner + strap, y.shoulder - 0.03, 1],
+            [inner + strap + 0.01, y.shoulder + 0.28],
+            [w.armpit + ease * 0.3, y.armpit - 0.0],
+            [w.chest + ease * 0.7, y.chest],
+            [w.waist + ease * (kind === 'dress' ? 0.2 : 0.8), y.waist],
+        ];
+        if (kind === 'dress') {
+            const yHem = y.knee - 0.12;
+            right = [...common, [w.hip + 0.12, y.hip + 0.12], [w.hip + 0.38, yHem, 1], [w.hip * 0.55, yHem + 0.05], [0, yHem + 0.06]];
+        }
+        else {
+            right = [...common, [hemX, hemY], [0, hemY + 0.015]];
+        }
+    }
+    else {
+        const neckLow = { tee: 0.17, hoodie: 0.12, shirt: 0.1, blouse: 0.4, jacket: 0.1, none: 0 }[kind];
+        right = [
+            [0, nb + neckLow],
+            [w.neck * 0.6 + 0.04, nb + neckLow * 0.78],
+            [w.neck * 1.12 + 0.06, nb - 0.04, 1],
+            [shoulderX, y.shoulder - 0.045],
+            [w.shoulder * 0.93 + ease, y.shoulder + 0.08],
+            [w.armpit + ease * 1.2, y.armpit + 0.02],
+            [w.chest + ease, y.chest],
+            [w.waist + ease * (kind === 'hoodie' ? 1.2 : 1), y.waist],
+            [(0, geom_ts_1.lerp)(w.waist, w.hip, 0.5) + ease * 0.9, (y.waist + hemY) / 2],
+            [hemX, hemY - 0.01],
+            [0, hemY + 0.015],
+        ];
+    }
+    const torsoD = D(sym(right));
+    const tex = [];
+    // 折痕:腰部、胸下
+    for (const s of [-1, 1]) {
+        tex.push((0, util_ts_1.stroke)(D([[s * (w.waist + ease) * 0.92, y.waist + 0.07], [s * w.waist * 0.5, y.waist + 0.15 + 0.06 * pos], [s * w.waist * 0.12, y.waist + 0.13]], false), 'top.deep', c.swd, (0, geom_ts_1.clamp)(pos * 1.2 + 0.25 * g)));
+        tex.push((0, util_ts_1.stroke)(D([[s * (w.armpit + ease * 0.9), y.armpit + 0.1], [s * (w.chest * 0.6), y.chest + 0.12 + 0.03 * g]], false), 'top.deep', c.swd, 0.4));
+    }
+    // 高光:左肩與胸
+    tex.push((0, util_ts_1.stroke)(D([[-w.shoulder * 0.55, y.shoulder + 0.14], [-w.chest * 0.78, y.chest - 0.02], [-w.waist * 0.8, y.waist - 0.1]], false), 'top.hi', Hh * 0.05, 0.28));
+    // 胸型(女):胸下陰影,隨 genderT 與身材出現
+    const bust = (0, geom_ts_1.clamp)((g - 0.45) * 1.8 * (0.5 + d.figureA));
+    for (const s of [-1, 1])
+        tex.push((0, util_ts_1.stroke)(D([[s * w.chest * 0.82, y.chest + 0.1], [s * w.chest * 0.45, y.chest + 0.16], [s * 0.04, y.chest + 0.1]], false), 'top.deep', c.swd * 1.1, bust * 0.75));
+    // 款式細節
+    const neckTrim = (lowY) => (0, util_ts_1.stroke)(D([[-w.neck * 1.12 - 0.06, nb - 0.04], [-w.neck * 0.6 - 0.04, nb + lowY * 0.78], [0, nb + lowY], [w.neck * 0.6 + 0.04, nb + lowY * 0.78], [w.neck * 1.12 + 0.06, nb - 0.04]], false), 'top.trim', c.sw * 1.2);
+    if (kind === 'tee')
+        details.push(neckTrim(0.17));
+    if (kind === 'tank')
+        details.push((0, util_ts_1.stroke)(D([[-0.0, nb + 0.3], [0, nb + 0.3]], false), 'top.trim', 0));
+    if (kind === 'hoodie') {
+        // 帽子、口袋、抽繩
+        const hood = D([[-w.neck * 1.6, nb - 0.1], [-w.neck * 1.3, nb + 0.12], [0, nb + 0.22], [w.neck * 1.3, nb + 0.12], [w.neck * 1.6, nb - 0.1], [w.neck * 1.3, nb - 0.3], [-w.neck * 1.3, nb - 0.3]]);
+        details.push((0, util_ts_1.G_)([(0, util_ts_1.P_)(hood, { fill: 'top.shade' }), (0, util_ts_1.P_)(hood, { fill: 'none', stroke: 'top.line', sw: c.sw })]));
+        for (const s of [-1, 1])
+            details.push((0, util_ts_1.stroke)(D([[s * 0.07, nb + 0.2], [s * 0.08, nb + 0.52]], false), 'top.hi', c.swd * 1.2, 0.85));
+        const pk = D([[-0.34, hemY - 0.3], [0.34, hemY - 0.3], [0.4, hemY - 0.03], [-0.4, hemY - 0.03]]);
+        details.push((0, util_ts_1.P_)(pk, { fill: 'top.shade', op: 0.65 }), (0, util_ts_1.P_)(pk, { fill: 'none', stroke: 'top.line', sw: c.swd }));
+        details.push((0, util_ts_1.stroke)(D([[-w.waist - ease, hemY - 0.05], [w.waist + ease, hemY - 0.05]], false), 'top.trim', c.sw * 1.2));
+    }
+    if (kind === 'shirt' || kind === 'jacket') {
+        const lowY = kind === 'jacket' ? 0.55 : 0.2;
+        if (kind === 'jacket') {
+            // 白襯衫 V 領 + 領帶
+            const v = D([[-w.neck * 1.1 - 0.05, nb - 0.04], [w.neck * 1.1 + 0.05, nb - 0.04], [0.04, nb + lowY], [-0.04, nb + lowY]]);
+            details.push((0, util_ts_1.G_)([(0, util_ts_1.P_)(v, { fill: 'shirt.base' }), (0, util_ts_1.P_)(v, { fill: 'none', stroke: 'ink', sw: c.swd })]));
+            details.push((0, util_ts_1.P_)(D([[-0.045, nb + 0.06], [0.045, nb + 0.06], [0.03, nb + 0.4], [0, nb + 0.5], [-0.03, nb + 0.4]]), { fill: 'accent', stroke: 'ink', sw: c.swd * 0.8, op: 1 - (0, geom_ts_1.clamp)((g - 0.35) / 0.3) }));
+            for (const s of [-1, 1]) {
+                const lap = D([[s * (w.neck * 1.1 + 0.05), nb - 0.05], [s * (w.neck * 1.1 + 0.2), nb + 0.12], [s * 0.04, nb + lowY], [s * 0.1, y.chest + 0.5], [s * (w.chest * 0.35), y.chest + 0.05]]);
+                details.push((0, util_ts_1.G_)([(0, util_ts_1.P_)(lap, { fill: 'top.shade' }), (0, util_ts_1.P_)(lap, { fill: 'none', stroke: 'top.line', sw: c.swd })]));
+            }
+            details.push((0, util_ts_1.stroke)(D([[0, nb + lowY], [0, hemY]], false), 'top.line', c.swd));
+            for (const by of [y.chest + 0.55, y.waist + 0.25])
+                details.push((0, util_ts_1.P_)(D([[-0.02, by], [0.02, by], [0.02, by + 0.04], [-0.02, by + 0.04]]), { fill: 'metal', stroke: 'top.line', sw: c.swd * 0.6 }));
+        }
+        else {
+            for (const s of [-1, 1]) {
+                const col = D([[s * (w.neck * 1.12 + 0.06), nb - 0.06], [s * (w.neck * 1.12 + 0.2), nb + 0.08], [s * 0.03, nb + lowY + 0.05], [s * 0.01, nb + 0.04]]);
+                details.push((0, util_ts_1.G_)([(0, util_ts_1.P_)(col, { fill: 'top.hi', op: 0.9 }), (0, util_ts_1.P_)(col, { fill: 'none', stroke: 'top.line', sw: c.swd })]));
+            }
+            details.push((0, util_ts_1.stroke)(D([[0, nb + lowY + 0.04], [0, hemY]], false), 'top.line', c.swd * 1.1));
+            for (let i = 0; i < 4; i++) {
+                const by = nb + 0.42 + i * ((hemY - nb - 0.55) / 3.4);
+                details.push((0, util_ts_1.P_)(D([[-0.018, by], [0.018, by], [0.018, by + 0.036], [-0.018, by + 0.036]]), { fill: 'top.hi', stroke: 'top.line', sw: c.swd * 0.6 }));
+            }
+        }
+    }
+    if (kind === 'blouse') {
+        details.push(neckTrim(0.4));
+        details.push((0, util_ts_1.P_)(D([[-0.0, nb + 0.38], [-0.09, nb + 0.3], [-0.12, nb + 0.4], [-0.04, nb + 0.46], [0.04, nb + 0.46], [0.12, nb + 0.4], [0.09, nb + 0.3]]), { fill: 'top.shade', stroke: 'top.line', sw: c.swd, op: 0.0 }));
+    }
+    if (kind === 'dress') {
+        const bandD = D([[-(w.waist + ease * 0.2) - 0.01, y.waist - 0.05], [w.waist + ease * 0.2 + 0.01, y.waist - 0.05], [w.waist + ease * 0.2 + 0.015, y.waist + 0.06], [-(w.waist + ease * 0.2) - 0.015, y.waist + 0.06]]);
+        details.push((0, util_ts_1.G_)([(0, util_ts_1.P_)(bandD, { fill: 'bottom.base' }), (0, util_ts_1.P_)(bandD, { fill: 'none', stroke: 'bottom.line', sw: c.swd })]));
+        for (const s of [-1, 1])
+            details.push((0, util_ts_1.stroke)(D([[s * w.waist * 0.5, y.waist + 0.1], [s * (w.hip + 0.12), (y.hip + y.knee) / 2], [s * (w.hip + 0.3), y.knee - 0.18]], false), 'top.deep', c.swd, 0.4));
+    }
+    if (kind === 'tee') {
+        details.push((0, util_ts_1.stroke)(D([[-w.neck * 1.12 - 0.06, nb - 0.02], [-shoulderX, y.shoulder - 0.03], [-(w.shoulder * 0.93 + ease), y.shoulder + 0.09]], false), 'top.line', c.swd * 0.8, 0.5));
+        details.push((0, util_ts_1.stroke)(D([[w.neck * 1.12 + 0.06, nb - 0.02], [shoulderX, y.shoulder - 0.03], [w.shoulder * 0.93 + ease, y.shoulder + 0.09]], false), 'top.line', c.swd * 0.8, 0.5));
+    }
+    if (kind !== 'dress')
+        details.push((0, util_ts_1.stroke)(D([[-hemX + 0.01, hemY - 0.045], [hemX - 0.01, hemY - 0.045]], false), 'top.deep', c.swd, 0.45));
+    parts.push({ id: 'top.torso', node: (0, util_ts_1.shaded)(torsoD, c, { base: 'top.base', shade: 'top.shade', shift: [-Hh * 0.05, 0], line: 'top.line', extras: [...tex, ...details.filter((_, i) => i >= 0)] }) });
+    // ── 袖子 ──
+    if (spec.sleeve > 0) {
+        const t = spec.sleeve;
+        const sl = [-1, 1].map((s) => {
+            const fr = (0, body_ts_1.armFrame)(rig, s);
+            const W = (tt) => (0, body_ts_1.armWidthAt)(rig, tt);
+            const flare = kind === 'tee' ? 0.012 : kind === 'blouse' ? 0.05 : 0.0;
+            const es = ease * 0.6;
+            const outerTs = [0, 0.26, 0.52, 0.76, t].filter((v, i, a) => v < t - 0.001 || i === a.length - 1).filter((v, i, a) => a.indexOf(v) === i && v <= t);
+            const outer = outerTs.map((tt, i) => {
+                const p = fr.at(tt, W(tt) + es + (i === outerTs.length - 1 ? flare : 0));
+                return i === outerTs.length - 1 ? [p[0], p[1], 1] : p;
+            });
+            const innerTs = [...outerTs].reverse();
+            const inner = innerTs.map((tt, i) => {
+                const p = fr.at(tt, -(W(tt) + es + (i === 0 ? flare : 0)));
+                return i === 0 ? [p[0], p[1], 1] : p;
+            });
+            const s0 = [s * shoulderX, y.shoulder - 0.045];
+            const s1 = fr.at(0, rig.w.arm0 + es, -0.05);
+            const pits = fr.at(0.04, -(rig.w.arm0 * 0.85) - es * 0.3, 0.06);
+            const dd = D([s0, s1, ...outer.slice(1), ...inner.slice(0, inner.length - 1), pits]);
+            const sx = [];
+            if (t > 0.6) {
+                for (const o of [0.05, 0.16]) {
+                    const a = fr.at(0.5 + o, -W(0.5) - es);
+                    const b = fr.at(0.52 + o, 0);
+                    const cc = fr.at(0.5 + o, W(0.5) + es);
+                    sx.push((0, util_ts_1.stroke)(D([a, b, cc], false), 'top.deep', c.swd, 0.5 - o));
+                }
+            }
+            sx.push((0, util_ts_1.stroke)(D([fr.at(0.02, -W(0.02) * 0.9, 0.0), fr.at(0.12, W(0.12) * 0.4)], false), 'top.hi', Hh * 0.04, 0.3));
+            const cuff = (0, util_ts_1.stroke)(D([fr.at(t, -(W(t) + es + flare)), fr.at(t, W(t) + es + flare)], false), 'top.trim', c.sw * 1.15);
+            return (0, util_ts_1.G_)([(0, util_ts_1.shaded)(dd, c, { base: 'top.base', shade: 'top.shade', shift: [-Hh * 0.04, 0], line: 'top.line', extras: sx }), cuff]);
+        });
+        parts.push({ id: 'top.sleeves', node: (0, util_ts_1.G_)(sl) });
+    }
+    void geom_ts_1.mirror;
+    return parts;
+}
+
+},
+"src/lib/avatar/v2/parts/hair.ts": function(module, exports, __r) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.hair = hair;
+// 頭髮:以「頭骨」為座標基準(臉輪廓 + 髮際線),不是整個人物畫布。
+// 外緣 = 頭骨輪廓往外長出厚度、內緣 = 髮際線,所以臉寬、頭大小、年紀、性別改變時頭髮自動貼合。
+// 零件:hair.back 後髮、hair.scalp 頭皮底色、hair.front 前髮、hair.bangs 瀏海、hair.side 側髮、hair.highlight 高光。
+const geom_ts_1 = __r("src/lib/avatar/v2/geom.ts");
+const rig_ts_1 = __r("src/lib/avatar/v2/rig.ts");
+const util_ts_1 = __r("src/lib/avatar/v2/parts/util.ts");
+function hair(rig, d, style, c) {
+    if (style <= 0 || style > 4)
+        return [];
+    const f = rig.face;
+    const g = d.genderT;
+    const Hh = rig.Hh;
+    const hw = (y) => (0, rig_ts_1.halfWidthAt)(f, y);
+    const fwk = f.skullR / 0.4; // 臉寬係數:頭骨頂部的寬度跟著臉寬走
+    const toC = (pts) => pts.map((p) => {
+        const q = rig.P(p[0], p[1]);
+        return p.length > 2 ? [q[0], q[1], p[2]] : q;
+    });
+    const D = (pts, closed = true) => (0, geom_ts_1.smooth)(toC(pts), closed);
+    const mir = (p) => (p.length > 2 ? [-p[0], p[1], p[2]] : [-p[0], p[1]]);
+    const out = [];
+    const S = {
+        1: { lift: 0.04, os: 0.024, se: 0.3, hl: f.hairlineY - 0.005 },
+        2: { lift: 0.085 + 0.02 * g, os: 0.05, se: 0.36, hl: f.hairlineY + 0.005 },
+        3: { lift: 0.16, os: 0.05, se: 0.33, hl: f.hairlineY - 0.03 },
+        4: { lift: 0.1 + 0.03 * g, os: 0.055 + 0.015 * g, se: 0.4, hl: f.hairlineY },
+    }[style];
+    const { lift, os, se, hl } = S;
+    // 外緣:右半 由頭頂往下到鬢角下緣
+    const R = [
+        [0.15 * fwk + os * 0.3, 0.006 - lift * 0.93],
+        [0.275 * fwk + os * 0.7, 0.04 - lift * 0.7],
+        [0.355 * fwk + os * 0.95, 0.115 - lift * 0.38],
+        [hw(0.17) + os, 0.17 - lift * 0.18],
+        [hw(0.28) + os * 0.8, 0.28],
+        [hw(se) + os * 0.3, se, 1],
+    ];
+    const outer = [...R.slice().reverse().map(mir), [0, -lift], ...R];
+    // 內緣(髮際線):右鬢角下緣 → 左鬢角下緣
+    const sbR = (y, ins = 0.014) => hw(y) - ins;
+    const tmp = hw(0.19) - 0.04;
+    const inner = {
+        1: [
+            [sbR(se), se, 1], [sbR(0.26, 0.02), 0.26], [tmp, 0.2], [0.16, hl + 0.01], [0, hl - 0.006],
+            [-0.16, hl + 0.01], [-tmp, 0.2], [-sbR(0.26, 0.02), 0.26], [-sbR(se), se, 1],
+        ],
+        2: [
+            [sbR(se), se, 1], [sbR(0.28, 0.02), 0.28], [tmp, 0.2], [0.2, hl + 0.01], [0.09, hl - 0.018], [0.0, hl + 0.01],
+            [-0.035, hl + 0.095, 1], [-0.07, hl + 0.04], [-0.12, hl + 0.125, 1], [-0.165, hl + 0.05], [-0.225, hl + 0.1, 1],
+            [-tmp + 0.02, 0.215], [-sbR(0.28, 0.02), 0.29], [-sbR(se), se, 1],
+        ],
+        3: [
+            [sbR(se), se, 1], [sbR(0.27, 0.02), 0.27], [tmp, 0.19], [0.19, hl + 0.02], [0.06, hl - 0.012], [-0.08, hl - 0.012],
+            [-0.2, hl + 0.015], [-tmp, 0.19], [-sbR(0.27, 0.02), 0.27], [-sbR(se), se, 1],
+        ],
+        4: [
+            [sbR(se), se, 1], [sbR(0.28, 0.02), 0.28], [tmp, 0.205], [0.2, hl + 0.012], [0.07, hl - 0.014], [0, hl - 0.01],
+            [-0.07, hl - 0.014], [-0.2, hl + 0.012], [-tmp, 0.205], [-sbR(0.28, 0.02), 0.28], [-sbR(se), se, 1],
+        ],
+    };
+    const frontPts = [...outer, ...inner[style]];
+    const frontD = D(frontPts);
+    // ── 後髮(長髮) ──
+    if (style === 4) {
+        const lenY = (0, geom_ts_1.lerp)(1.7, 2.15, g);
+        const bw = (0, geom_ts_1.lerp)(0.5, 0.58, g);
+        const half = [
+            [0, -lift * 0.9],
+            [hw(0.1) + 0.08, 0.04],
+            [hw(0.4) + 0.13, 0.42],
+            [hw(0.75) + 0.17, 0.96],
+            [bw + 0.06, lenY - 0.4],
+            [bw + 0.01, lenY - 0.05, 1],
+            [bw * 0.55, lenY + 0.04],
+            [0.1, lenY - 0.03],
+            [0, lenY - 0.05],
+        ];
+        const mid = half.slice(1, -1);
+        const bd = D([half[0], ...mid, half[half.length - 1], ...mid.map(mir).reverse()]);
+        const strands = [-1, 1].flatMap((s) => [
+            (0, util_ts_1.stroke)(D([[s * 0.1, 0.1], [s * (hw(0.5) + 0.07), 0.7], [s * (bw - 0.03), lenY - 0.25]], false), 'hair.deep', c.swd, 0.5),
+            (0, util_ts_1.stroke)(D([[s * 0.2, 0.15], [s * (hw(0.5) + 0.0), 0.8], [s * (bw - 0.2), lenY - 0.1]], false), 'hair.deep', c.swd, 0.35),
+        ]);
+        out.push({ id: 'hair.back', node: (0, util_ts_1.G_)([(0, util_ts_1.G_)([(0, util_ts_1.P_)(bd, { fill: 'hair.shade' }), (0, util_ts_1.P_)(bd, { fill: 'hair.base', tf: [-Hh * 0.05, 0] }), ...strands], bd), (0, util_ts_1.P_)(bd, { fill: 'none', stroke: 'ink', sw: c.sw })]) });
+    }
+    // ── 髮根在額頭上的投影 ──
+    const faceD = (0, geom_ts_1.smooth)(toC(f.outline));
+    out.push({ id: 'hair.shadow', node: (0, util_ts_1.G_)([(0, util_ts_1.P_)(frontD, { fill: 'skin.deep', tf: [0, Hh * 0.055], op: 0.45 })], faceD) });
+    // ── 頭皮底色:壓在前髮下面,避免髮際與臉之間露出縫 ──
+    out.push({ id: 'hair.scalp', node: (0, util_ts_1.P_)(frontD, { fill: 'hair.deep', tf: [0, Hh * 0.012] }) });
+    // ── 髮絲 ──
+    const strandSet = {
+        1: [],
+        2: [
+            [[0.09, hl - 0.02], [0.14, -lift * 0.2], [0.07, -lift * 0.88]],
+            [[0.2, hl + 0.0], [0.28, 0.06], [0.3, -lift * 0.05]],
+            [[-0.05, hl + 0.06], [-0.14, 0.0], [-0.25, -lift * 0.3]],
+        ],
+        3: [
+            [[0.22, hl], [0.2, -lift * 0.35], [0.06, -lift * 0.95]],
+            [[0.1, hl - 0.02], [0.04, -lift * 0.4], [-0.1, -lift * 0.9]],
+            [[-0.06, hl - 0.01], [-0.14, -lift * 0.15], [-0.27, -lift * 0.55]],
+        ],
+        4: [
+            [[0.07, hl - 0.014], [0.17, 0.02], [0.3, 0.1]],
+            [[-0.07, hl - 0.014], [-0.17, 0.02], [-0.3, 0.1]],
+            [[0.0, -lift * 0.7], [0.0, hl - 0.05]],
+        ],
+    };
+    const strokes = (strandSet[style] ?? []).map((pts) => (0, util_ts_1.stroke)(D(pts, false), 'hair.deep', c.swd * 1.1, 0.6));
+    const hiBand = [
+        (0, util_ts_1.stroke)(D([[-0.27, 0.12 - lift * 0.1], [-0.18, -lift * 0.5], [-0.02, -lift * 0.82], [0.17, -lift * 0.6]], false), 'hair.hi', Hh * 0.05, 0.5),
+        (0, util_ts_1.stroke)(D([[-0.3, 0.2], [-0.27, 0.12]], false), 'hair.hi', Hh * 0.035, 0.4),
+    ];
+    out.push({
+        id: 'hair.front',
+        node: (0, util_ts_1.G_)([(0, util_ts_1.G_)([(0, util_ts_1.P_)(frontD, { fill: 'hair.shade' }), (0, util_ts_1.P_)(frontD, { fill: 'hair.base', tf: [-Hh * 0.04, -Hh * 0.012] }), ...strokes], frontD), (0, util_ts_1.P_)(frontD, { fill: 'none', stroke: 'ink', sw: c.sw })]),
+    });
+    // ── 瀏海:疊在前髮上的髮束,讓髮型有層次 ──
+    if (style === 2 || style === 3) {
+        const tuft = style === 2
+            ? [[0.17, -lift * 0.3], [0.07, hl - 0.03], [-0.02, hl + 0.02], [-0.135, hl + 0.13, 1], [-0.2, hl + 0.04], [-0.27, -lift * 0.05], [-0.1, -lift * 0.62]]
+            : [[0.2, hl + 0.0], [0.06, hl - 0.02], [-0.1, hl - 0.02], [-0.22, hl + 0.02], [-0.26, -lift * 0.3], [-0.05, -lift * 0.92], [0.14, -lift * 0.6]];
+        const td = D(tuft);
+        out.push({ id: 'hair.bangs', node: (0, util_ts_1.G_)([(0, util_ts_1.G_)([(0, util_ts_1.P_)(td, { fill: 'hair.base' }), (0, util_ts_1.P_)(td, { fill: 'hair.shade', tf: [Hh * 0.04, Hh * 0.012], op: 0.6 })], td), (0, util_ts_1.P_)(td, { fill: 'none', stroke: 'hair.line', sw: c.swd * 1.1 })]) });
+    }
+    out.push({ id: 'hair.highlight', node: (0, util_ts_1.G_)(hiBand, frontD) });
+    // ── 側髮(長髮兩側垂在臉前) ──
+    if (style === 4) {
+        const L = (0, geom_ts_1.lerp)(1.05, 1.5, g);
+        const locks = [-1, 1].map((s) => {
+            const pts = [
+                [s * (hw(0.2) - 0.03), 0.2, 1],
+                [s * (hw(0.3) + os + 0.015), 0.32],
+                [s * (hw(0.62) + 0.11), 0.76],
+                [s * (hw(0.9) + 0.15), L - 0.12],
+                [s * (hw(0.9) + 0.07), L + 0.1, 1],
+                [s * (hw(0.8) - 0.0), L - 0.28],
+                [s * (hw(0.5) + 0.0), 0.62],
+                [s * (hw(0.3) - 0.02), 0.34],
+            ];
+            const dd = D(pts);
+            return (0, util_ts_1.G_)([
+                (0, util_ts_1.G_)([(0, util_ts_1.P_)(dd, { fill: 'hair.shade' }), (0, util_ts_1.P_)(dd, { fill: 'hair.base', tf: [-Hh * 0.035, 0] }), (0, util_ts_1.stroke)(D([[s * hw(0.3), 0.3], [s * (hw(0.7) + 0.06), 0.8], [s * (hw(0.9) + 0.1), L - 0.1]], false), 'hair.deep', c.swd, 0.5)], dd),
+                (0, util_ts_1.P_)(dd, { fill: 'none', stroke: 'ink', sw: c.sw }),
+            ]);
+        });
+        out.push({ id: 'hair.side', node: (0, util_ts_1.G_)(locks) });
+    }
+    return out;
+}
+
+},
+"src/lib/avatar/v2/parts/head.ts": function(module, exports, __r) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.head = head;
+// 頭部:耳朵、臉型、眉、眼、鼻、嘴。每個五官都是獨立零件,位置與大小來自 faceLayout,
+// 所以臉型(胖瘦、年紀、性別)改變時五官自動跟著走。
+const geom_ts_1 = __r("src/lib/avatar/v2/geom.ts");
+const rig_ts_1 = __r("src/lib/avatar/v2/rig.ts");
+const util_ts_1 = __r("src/lib/avatar/v2/parts/util.ts");
+function head(rig, d, c) {
+    const f = rig.face;
+    const { Hh } = rig;
+    const g = d.genderT;
+    const P = (x, y) => rig.P(x, y);
+    const parts = [];
+    // ── 耳朵(在臉後面) ──
+    const ears = [-1, 1].map((s) => {
+        const ex = f.earX;
+        const ey = f.earY;
+        const h = f.earH * (1 + 0.1 * d.elder);
+        const pts = [
+            P(s * (ex - 0.012), ey - h * 0.5),
+            P(s * (ex + 0.045), ey - h * 0.42),
+            P(s * (ex + 0.074), ey - h * 0.1),
+            P(s * (ex + 0.06), ey + h * 0.25),
+            P(s * (ex + 0.02), ey + h * 0.5),
+            P(s * (ex - 0.012), ey + h * 0.42),
+        ];
+        const inner = [P(s * (ex + 0.02), ey - h * 0.22), P(s * (ex + 0.046), ey - h * 0.05), P(s * (ex + 0.03), ey + h * 0.2)];
+        return (0, util_ts_1.G_)([
+            (0, util_ts_1.shaded)((0, geom_ts_1.smooth)(pts), c, { base: 'skin.base', shade: 'skin.shade', shift: [-Hh * 0.015 * s, 0], extras: [] }),
+            (0, util_ts_1.stroke)((0, geom_ts_1.smooth)(inner, false), 'skin.deep', c.swd, 0.9),
+        ]);
+    });
+    parts.push({ id: 'head.ears', node: (0, util_ts_1.G_)(ears) });
+    // ── 臉 ──
+    const faceD = (0, geom_ts_1.smooth)(f.outline.map((p) => P(p[0], p[1])));
+    const blushA = 0.16 + 0.2 * g + 0.1 * (1 - d.maturity);
+    const blush = [-1, 1].map((s) => {
+        const [cx, cy] = P(s * (f.eyeX + 0.1), f.eyeY + 0.21);
+        const rx = Hh * (0.085 + 0.01 * g);
+        const ry = Hh * 0.05;
+        return (0, util_ts_1.P_)(`M ${cx - rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx + rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx - rx} ${cy} Z`, { fill: 'skin.blush', op: blushA });
+    });
+    // 髮際線下的額頭陰影、下顎陰影
+    const jawShade = (0, util_ts_1.P_)(faceD, { fill: 'skin.shade', tf: [0, -Hh * 0.07], op: 0 });
+    const nose = (() => {
+        const a = P(0.012, f.eyeY + 0.03);
+        const b = P(0.04 - 0.01 * g, f.noseY - 0.01);
+        const cc = P(-0.01, f.noseY + 0.012);
+        return { a, b, cc };
+    })();
+    void jawShade;
+    void nose;
+    parts.push({
+        id: 'head.face',
+        node: (0, util_ts_1.shaded)(faceD, c, { base: 'skin.base', shade: 'skin.shade', shift: [-Hh * 0.035, 0], extras: blush }),
+    });
+    // ── 眉毛 ──
+    const brows = [-1, 1].map((s) => {
+        const x0 = f.browX - f.browW * 0.95;
+        const x1 = f.browX + f.browW * 1.05;
+        const by = f.browY;
+        const thick = (0.034 - 0.017 * g) * (1 - 0.15 * d.elder) * (1 - 0.2 * (1 - d.maturity));
+        const arch = 0.012 + 0.016 * g;
+        const slope = 0.0 - 0.006 * g; // 男生平、女生微微外揚
+        const top = [P(s * x0, by + 0.008), P(s * (x0 + (x1 - x0) * 0.5), by - arch - slope * 0.4), P(s * x1, by - slope + 0.004)];
+        const bot = [P(s * x1, by - slope + 0.004 + thick * 0.55), P(s * (x0 + (x1 - x0) * 0.5), by - arch + thick - slope * 0.4), P(s * x0, by + 0.008 + thick)];
+        return (0, util_ts_1.P_)((0, geom_ts_1.smooth)([...top, ...bot]), { fill: 'hair.deep', stroke: 'hair.deep', sw: c.swd * 0.5 });
+    });
+    parts.push({ id: 'head.brows', node: (0, util_ts_1.G_)(brows) });
+    // ── 眼睛 ──
+    const eyes = [-1, 1].map((s) => {
+        const cx = s * f.eyeX;
+        const cy = f.eyeY;
+        const rx = f.eyeRx;
+        const ry = f.eyeRy;
+        const lid = P(cx, cy - ry);
+        void lid;
+        const eyePts = [P(cx - rx * 1.05, cy + ry * 0.05), P(cx - rx * 0.5, cy - ry * 0.9), P(cx + rx * 0.5, cy - ry * 0.92), P(cx + rx * 1.05, cy + ry * 0.05), P(cx + rx * 0.5, cy + ry * 0.88), P(cx - rx * 0.5, cy + ry * 0.9)];
+        const eyeD = (0, geom_ts_1.smooth)(eyePts);
+        const ir = ry * 0.86;
+        const [ix, iy] = P(cx + s * rx * 0.04, cy + ry * 0.02);
+        const iR = ir * Hh;
+        const circle = (x, y, r) => `M ${x - r} ${y} A ${r} ${r} 0 1 0 ${x + r} ${y} A ${r} ${r} 0 1 0 ${x - r} ${y} Z`;
+        const pup = iR * 0.46;
+        const [hx, hy] = P(cx - s * rx * 0.24, cy - ry * 0.3);
+        const upper = (0, geom_ts_1.smooth)([P(cx - rx * 1.08, cy + ry * 0.12), P(cx - rx * 0.5, cy - ry * 0.95), P(cx + rx * 0.5, cy - ry * 0.98), P(cx + rx * 1.1, cy + ry * 0.04)], false);
+        const flickLen = 0.018 + 0.03 * g;
+        const flick = (0, geom_ts_1.smooth)([P(cx + s * rx * 1.06, cy + ry * 0.02), P(cx + s * (rx * 1.06 + flickLen), cy - ry * 0.28 - flickLen * 0.4)], false);
+        const lowerLid = (0, geom_ts_1.smooth)([P(cx - rx * 0.8, cy + ry * 0.78), P(cx, cy + ry * 1.0), P(cx + rx * 0.8, cy + ry * 0.78)], false);
+        return (0, util_ts_1.G_)([
+            (0, util_ts_1.G_)([(0, util_ts_1.P_)(eyeD, { fill: 'eye.white' }), (0, util_ts_1.G_)([(0, util_ts_1.P_)(circle(ix, iy, iR), { fill: 'eye.irisHi' }), (0, util_ts_1.P_)(circle(ix, iy, iR), { fill: 'eye.iris', tf: [0, -iR * 0.34] })], circle(ix, iy, iR)), (0, util_ts_1.P_)(circle(ix, iy, pup), { fill: 'eye.pupil' }), (0, util_ts_1.P_)(circle(hx, hy, iR * 0.26), { fill: 'white' }), (0, util_ts_1.P_)(circle(hx + iR * 0.5, hy + iR * 0.55, iR * 0.12), { fill: 'white', op: 0.85 }), (0, util_ts_1.P_)(`M ${ix - iR} ${iy} A ${iR} ${iR} 0 0 0 ${ix + iR} ${iy} A ${iR} ${iR} 0 0 0 ${ix - iR} ${iy} Z`, { fill: 'none', stroke: 'eye.irisDeep', sw: c.swd * 0.7, op: 0.7 })], eyeD),
+            (0, util_ts_1.stroke)(upper, 'ink', c.sw * 0.95),
+            (0, util_ts_1.stroke)(flick, 'ink', c.sw * 0.95, (0, geom_ts_1.clamp)((g - 0.2) / 0.5)),
+            (0, util_ts_1.stroke)(lowerLid, 'skin.deep', c.swd * 0.8, 0.55),
+        ]);
+    });
+    parts.push({ id: 'head.eyes', node: (0, util_ts_1.G_)(eyes) });
+    // ── 鼻 ──
+    const nA = P(0.006, f.eyeY + 0.06);
+    const nB = P(0.034 - 0.012 * g, f.noseY - 0.015);
+    const nC = P(-0.018, f.noseY + 0.004);
+    const nD = P(-0.002, f.noseY + 0.014);
+    const noseD = (0, geom_ts_1.smooth)([nA, nB, nC, nD], false);
+    const nostril = (0, geom_ts_1.smooth)([P(-0.045, f.noseY + 0.012), P(-0.02, f.noseY + 0.02), P(0.01, f.noseY + 0.012)], false);
+    parts.push({ id: 'head.nose', node: (0, util_ts_1.G_)([(0, util_ts_1.stroke)(noseD, 'skin.deep', c.sw * 0.75, 0.95), (0, util_ts_1.stroke)(nostril, 'skin.deep', c.swd * 0.9, 0.6)]) });
+    // ── 嘴 ──
+    const my = f.mouthY;
+    const mw = f.mouthW;
+    const smileD = (0, geom_ts_1.smooth)([P(-mw, my - 0.004), P(-mw * 0.5, my + 0.02), P(0, my + 0.028), P(mw * 0.5, my + 0.02), P(mw, my - 0.004)], false);
+    const lipPts = [P(-mw, my - 0.004), P(-mw * 0.5, my - 0.014), P(0, my - 0.008), P(mw * 0.5, my - 0.014), P(mw, my - 0.004), P(mw * 0.55, my + 0.036), P(0, my + 0.05), P(-mw * 0.55, my + 0.036)];
+    const lipA = (0, geom_ts_1.clamp)((g - 0.3) / 0.4);
+    const dimple = [-1, 1].map((s) => (0, util_ts_1.stroke)((0, geom_ts_1.smooth)([P(s * (mw + 0.012), my - 0.012), P(s * (mw + 0.02), my + 0.004)], false), 'skin.deep', c.swd * 0.8, 0.7));
+    parts.push({
+        id: 'head.mouth',
+        node: (0, util_ts_1.G_)([
+            (0, util_ts_1.P_)((0, geom_ts_1.smooth)(lipPts), { fill: 'skin.lip', op: lipA * 0.9 }),
+            (0, util_ts_1.stroke)(smileD, 'ink', c.sw * 0.8),
+            (0, util_ts_1.stroke)((0, geom_ts_1.smooth)([P(-mw * 0.35, my + 0.052), P(0, my + 0.058), P(mw * 0.35, my + 0.052)], false), 'skin.deep', c.swd * 0.8, 0.55 * (1 - lipA)),
+            ...dimple,
+        ]),
+    });
+    // ── 年紀細節:眼角紋、法令紋、額頭紋 ──
+    {
+        const a = (0, geom_ts_1.clamp)(d.elder * 1.4);
+        const lines = [-1, 1].flatMap((s) => [
+            (0, util_ts_1.stroke)((0, geom_ts_1.smooth)([P(s * (f.eyeX + f.eyeRx * 1.25), f.eyeY + 0.02), P(s * (f.eyeX + f.eyeRx * 1.8), f.eyeY + 0.0)], false), 'skin.deep', c.swd * 0.8, a),
+            (0, util_ts_1.stroke)((0, geom_ts_1.smooth)([P(s * 0.1, f.noseY + 0.03), P(s * 0.13, f.mouthY - 0.01)], false), 'skin.deep', c.swd * 0.8, a * 0.9),
+        ]);
+        parts.push({ id: 'head.age', node: (0, util_ts_1.G_)(lines) });
+    }
+    void rig_ts_1.halfWidthAt;
+    void util_ts_1.outline;
+    return parts;
+}
+
+},
+"src/lib/avatar/v2/svg.ts": function(module, exports, __r) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.sceneToSvg = sceneToSvg;
+exports.anchorOverlay = anchorOverlay;
+const attr = (n) => String(Math.round(n * 10) / 10);
+function sceneToSvg(scene, pal, o = {}) {
+    const pre = o.idPrefix ?? 'c';
+    let nid = 0;
+    const defs = [];
+    const miss = new Set();
+    const col = (r) => {
+        if (!r)
+            return 'none';
+        if (r === 'none')
+            return 'none';
+        const v = pal[r];
+        if (!v) {
+            miss.add(r);
+            return '#FF00FF';
+        }
+        return v;
+    };
+    const walk = (n) => {
+        if (n.k === 'g') {
+            const inner = n.kids.map(walk).join('');
+            let cp = '';
+            if (n.clip) {
+                const id = `${pre}${nid++}`;
+                defs.push(`<clipPath id="${id}"><path d="${n.clip}"/></clipPath>`);
+                cp = ` clip-path="url(#${id})"`;
+            }
+            const op = n.op !== undefined ? ` opacity="${n.op}"` : '';
+            return `<g${cp}${op}>${inner}</g>`;
+        }
+        const f = n.fill === undefined ? 'none' : col(n.fill);
+        const st = n.stroke ? ` stroke="${col(n.stroke)}" stroke-width="${attr(n.sw ?? 1)}" stroke-linecap="round" stroke-linejoin="round"` : '';
+        const op = n.op !== undefined && n.op !== 1 ? ` opacity="${n.op}"` : '';
+        const tf = n.tf ? ` transform="translate(${attr(n.tf[0])} ${attr(n.tf[1])})"` : '';
+        const dash = n.dash ? ` stroke-dasharray="${n.dash}"` : '';
+        return `<path d="${n.d}" fill="${f}"${st}${op}${tf}${dash}/>`;
+    };
+    const body = scene.parts.map((p) => `<g data-part="${p.id}">${walk(p.node)}</g>`).join('\n');
+    const v = scene.view;
+    const bg = o.background ? `<rect x="${v.x}" y="${v.y}" width="${v.w}" height="${v.h}" fill="${o.background}"/>` : '';
+    const anchors = o.anchors ? anchorOverlay(scene) : '';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${v.x} ${v.y} ${v.w} ${v.h}" width="${v.w}" height="${v.h}"><defs>${defs.join('')}</defs>${bg}${body}${anchors}</svg>`;
+    if (miss.size)
+        console.warn('[avatar-v2] 缺少顏色角色:', [...miss].join(', '));
+    return svg;
+}
+/** 骨架與錨點 */
+function anchorOverlay(scene) {
+    const { anchors } = scene.rig;
+    const dots = Object.entries(anchors)
+        .map(([k, p]) => `<circle cx="${attr(p[0])}" cy="${attr(p[1])}" r="5" fill="#ff2d55" stroke="#fff" stroke-width="1.5"/><text x="${attr(p[0] + 7)}" y="${attr(p[1] - 4)}" font-size="13" fill="#d10042" font-family="monospace">${k}</text>`)
+        .join('');
+    const pair = (a, b) => (anchors[a] && anchors[b] ? `<line x1="${anchors[a][0]}" y1="${anchors[a][1]}" x2="${anchors[b][0]}" y2="${anchors[b][1]}" stroke="#00b4ff" stroke-width="2.5" opacity=".7"/>` : '');
+    const bones = [
+        ['chin', 'neck'], ['neck', 'chest'], ['chest', 'waist'], ['waist', 'hip'], ['hip', 'crotch'],
+        ['shoulderL', 'elbowL'], ['elbowL', 'wristL'], ['shoulderR', 'elbowR'], ['elbowR', 'wristR'],
+        ['crotch', 'kneeL'], ['kneeL', 'ankleL'], ['crotch', 'kneeR'], ['kneeR', 'ankleR'], ['shoulderL', 'shoulderR'],
+    ].map(([a, b]) => pair(a, b)).join('');
+    return `<g data-overlay="rig">${bones}${dots}</g>`;
+}
+
+},
+"src/lib/avatar/v2/matrix.ts": function(module, exports, __r) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.MATRICES = void 0;
+exports.randomCharacters = randomCharacters;
+// 固定測試矩陣:Avatar Studio 與回歸測試共用(純資料)。
+const params_ts_1 = __r("src/lib/avatar/v2/params.ts");
+const range = (n) => Array.from({ length: n }, (_, i) => i);
+const MALE = { gender: 0 };
+const FEMALE = { gender: 7 };
+exports.MATRICES = [
+    {
+        id: 'gender',
+        title: '1. 性別光譜 0–7(其他參數固定)',
+        base: { outfit: 1 },
+        rows: [{ title: '性別 0 → 7', cases: range(8).map((g) => ({ label: `g${g}`, patch: { gender: g, outfit: 1 } })) }],
+    },
+    {
+        id: 'build',
+        title: '2. 體型 5 段(男 / 女)',
+        base: {},
+        rows: [
+            { title: '男', base: MALE, cases: range(5).map((i) => ({ label: ['瘦', '偏瘦', '普通', '偏壯', '壯'][i], patch: { build: i / 4 } })) },
+            { title: '女', base: FEMALE, cases: range(5).map((i) => ({ label: ['瘦', '偏瘦', '普通', '偏壯', '壯'][i], patch: { build: i / 4 } })) },
+        ],
+    },
+    {
+        id: 'height',
+        title: '3. 身高:極矮 → 極高(男 / 女)',
+        base: {},
+        rows: [
+            { title: '男', base: MALE, cases: [0, 0.25, 0.5, 0.75, 1].map((h) => ({ label: `h${h}`, patch: { height: h } })) },
+            { title: '女', base: FEMALE, cases: [0, 0.25, 0.5, 0.75, 1].map((h) => ({ label: `h${h}`, patch: { height: h } })) },
+        ],
+    },
+    {
+        id: 'age',
+        title: '4. 年紀 5 → 80 歲(男 / 女)',
+        base: {},
+        rows: [
+            { title: '男', base: MALE, cases: [5, 8, 12, 16, 20, 30, 45, 60, 80].map((y) => ({ label: `${y}歲`, patch: { years: y } })) },
+            { title: '女', base: FEMALE, cases: [5, 8, 12, 16, 20, 30, 45, 60, 80].map((y) => ({ label: `${y}歲`, patch: { years: y } })) },
+        ],
+    },
+    {
+        id: 'hair',
+        title: '5. 髮型 0–4(男 / 中間 / 女)',
+        base: {},
+        rows: [
+            { title: '男', base: MALE, cases: range(5).map((h) => ({ label: ['光頭', '寸頭', '短髮', '油頭', '長髮'][h], patch: { hair: h } })) },
+            { title: 'g3.5', base: { gender: 3 }, cases: range(5).map((h) => ({ label: ['光頭', '寸頭', '短髮', '油頭', '長髮'][h], patch: { hair: h } })) },
+            { title: '女', base: FEMALE, cases: range(5).map((h) => ({ label: ['光頭', '寸頭', '短髮', '油頭', '長髮'][h], patch: { hair: h } })) },
+        ],
+    },
+    {
+        id: 'outfit',
+        title: '6. 服裝索引 0–5(男側 / 女側)',
+        base: {},
+        rows: [
+            { title: '男側索引', base: MALE, cases: range(6).map((o) => ({ label: `m${o}`, patch: { outfit: o } })) },
+            { title: '女側索引', base: FEMALE, cases: range(6).map((o) => ({ label: `f${o}`, patch: { outfit: o } })) },
+        ],
+    },
+    {
+        id: 'color',
+        title: '7. 衣服顏色:黑 / 灰 / 白 / 紅 / 黃 / 綠 / 藍 / 紫(上衣 + 下身)',
+        base: { outfit: 1 },
+        rows: [
+            {
+                title: '上衣',
+                cases: [
+                    [0, 0, '黑'], [1, 0, '灰'], [2, 0, '白'], [3, 1, '紅亮'], [5, 1, '黃亮'], [7, 0, '綠暗'], [11, 1, '藍亮'], [12, 0, '紫暗'],
+                ].map(([h, l, n]) => ({ label: String(n), patch: { topHue: h, topLight: l } })),
+            },
+            {
+                title: '下身',
+                cases: [
+                    [0, 0, '黑'], [1, 0, '灰'], [2, 0, '白'], [3, 0, '紅暗'], [5, 1, '黃亮'], [7, 1, '綠亮'], [10, 0, '藍暗'], [12, 1, '紫亮'],
+                ].map(([h, l, n]) => ({ label: String(n), patch: { botHue: h, botLight: l } })),
+            },
+        ],
+    },
+    {
+        id: 'skin',
+        title: '8. 膚色 11 段 × 髮色',
+        base: { gender: 2 },
+        rows: [
+            { title: '膚色', cases: range(11).map((s) => ({ label: `s${s}`, patch: { skin: s } })) },
+            { title: '髮色', cases: range(10).map((s) => ({ label: `h${s}`, patch: { hairColor: s } })) },
+        ],
+    },
+    {
+        id: 'figure',
+        title: '9. 身材 0–3(男 肌肉 / 女 曲線)',
+        base: {},
+        rows: [
+            { title: '男', base: MALE, cases: range(4).map((f) => ({ label: `f${f}`, patch: { figure: f } })) },
+            { title: '女', base: FEMALE, cases: range(4).map((f) => ({ label: `f${f}`, patch: { figure: f } })) },
+        ],
+    },
+];
+/** 交互組合:固定種子的隨機角色(給 contact sheet 與回歸測試) */
+function randomCharacters(n, seed = 1) {
+    let s = seed >>> 0 || 1;
+    const rnd = () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+    };
+    const pick = (k) => Math.floor(rnd() * k);
+    return range(n).map(() => ({
+        ...params_ts_1.DEFAULT_INPUT,
+        gender: pick(8),
+        years: 5 + pick(76),
+        skin: pick(11),
+        hair: pick(5),
+        hairColor: pick(10),
+        topHue: pick(15),
+        topLight: pick(2),
+        botHue: pick(15),
+        botLight: pick(2),
+        outfit: pick(6),
+        figure: pick(4),
+        build: pick(5) / 4,
+        height: rnd(),
+        glasses: rnd() < 0.3,
+    }));
+}
+
+},
+"src/lib/avatar/classic/ClassicAvatar.tsx": function(module, exports, __r) {
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.VIEW_H = exports.VIEW_W = void 0;
+exports.ClassicAvatar = ClassicAvatar;
+const react_native_svg_1 = __importStar(__shims['react-native-svg']);
+const capture_1 = __r("src/lib/capture.ts");
+// 經典(預設)小人:手繪向量,所有風格、年紀、性別、髮型、服裝都有。其他風格沒有素材時退回這個。
+const LINE = '#2B2233'; // 統一的線條顏色
+const LW = 1.1; // 統一的線寬
+exports.VIEW_W = 100;
+exports.VIEW_H = 140;
+function ClassicAvatar({ face, size, build, height, region, glasses, }) {
+    const w = (size * exports.VIEW_W) / exports.VIEW_H;
+    const female = (0, capture_1.isFemale)(face.gender);
+    const skinList = (0, capture_1.skinPalette)(region);
+    const skin = skinList[Math.min(skinList.length - 1, Math.max(0, face.skin))];
+    const hair = capture_1.HAIR_COLORS[Math.min(capture_1.HAIR_COLORS.length - 1, Math.max(0, face.hairColor))];
+    const top = (0, capture_1.clothColor)(face.topHue, face.topLight);
+    const bottom = (0, capture_1.clothColor)(face.botHue, face.botLight);
+    const bi = (0, capture_1.buildIndex)(build);
+    const bw = 13 + bi * 2.6; // 軀幹半寬
+    const fig = Math.min(capture_1.FIGURE_STEPS - 1, Math.max(0, face.figure ?? 0)) / (capture_1.FIGURE_STEPS - 1);
+    const sw = female ? bw * 0.95 : bw + 3.6 * fig; // 肩寬:男生往上加變寬(肌肉差異 ×1.5)
+    const ww = female ? bw * 0.74 - 2.2 * fig : bw * 0.88; // 腰寬:女生本來就比肩窄,往上加更窄
+    // 身高:腳底固定在地面,改變的是比例,不是整體縮放。
+    // 腿 ±30%、軀幹 ±12%、手臂 ±15%、頭以下巴為基準 ×1.25(矮)到 ×0.75(高);基準(height 0.5)與原本的畫法相同。
+    const h = Math.min(1, Math.max(0, height)) - 0.5;
+    const legBottom = 131;
+    const legLen = 27 * (1 + h * 0.6);
+    const legTop = legBottom - legLen;
+    const torsoK = 1 + h * 0.24; // 軀幹長度倍率;下面所有「肩到腰到臀」的距離都乘它
+    const shoulderY = legTop - 43 * torsoK;
+    const waistY = shoulderY + 36 * torsoK;
+    const headScale = 1 - h * 0.5;
+    const headT = `translate(50 ${shoulderY - 6.5}) scale(${headScale}) translate(-50 -53.5)`; // 下巴(y=53.5)接在肩上方 6.5 處
+    const hipHalf = bw * (female ? 1.08 : 0.92) + (female ? 1.2 + 3.4 * fig : 0);
+    const legTopW = hipHalf * 0.98 - 0.5; // 單腿頂端寬
+    const legBotW = 3.4 + bi * 0.9; // 單腿腳踝寬
+    const armLen = 31 * (1 + h * 0.3);
+    const armW = 5 + bi * 0.55 + (female ? 0 : 1.8 * fig);
+    /** 錐形肢體:從 (x, y) 往下 len,寬度由 w0 漸細到 w1,x 方向偏 dx。 */
+    const limb = (x, y, dx, len, w0, w1, k) => `M${x - w0 / 2} ${y} L${x + w0 / 2} ${y} Q${x + w0 / 2 + dx * 0.5} ${y + len * 0.5} ${x + dx + w1 / 2} ${y + len * k} L${x + dx - w1 / 2} ${y + len * k} Q${x - w0 / 2 + dx * 0.5} ${y + len * 0.5} ${x - w0 / 2} ${y} Z`;
+    /** 單腿:side -1 左、1 右;frac 是腿的長度比例(褲子用)。 */
+    const leg = (side, frac, topInset = 0) => {
+        const xi = 50 + side * 0.6;
+        const xo = 50 + side * (hipHalf + 0.2 - topInset);
+        const t = frac;
+        const xo2 = xo + (50 + side * (hipHalf * 0.55 + legBotW / 2) - xo) * t;
+        const xi2 = xi + (50 + side * (hipHalf * 0.55 - legBotW / 2) - xi) * t;
+        const yb = legTop + legLen * frac;
+        return `M${xi} ${legTop - 1} L${xo} ${legTop - 1} Q${xo2 + side * 1.5} ${legTop + (yb - legTop) * 0.5} ${xo2} ${yb} L${xi2} ${yb} Q${xi2 - side * 1} ${legTop + (yb - legTop) * 0.5} ${xi} ${legTop - 1} Z`;
+    };
+    // 軀幹輪廓:肩線順著斜肩,往下收到腰、再放到臀;女生的胸圍與腰臀隨身材變明顯。
+    const neckHalf = 6;
+    const chestW = female ? sw * 1.0 + 2.2 * fig : sw * 0.95;
+    const waistW = ww;
+    const hipW = hipHalf;
+    const waistN = waistY - 3; // 腰最窄的位置
+    const hipY = legTop; // 臀線 = 腿的起點
+    /** 軀幹:肩線順著斜肩,收到腰、放到臀;hem = 'hip' 到臀部,'skirt' 往下展開成裙擺(禮服)。 */
+    const torsoPath = (hem) => {
+        const R = (d) => 50 + d;
+        const L = (d) => 50 - d;
+        const hemW = hipW - 0.6; // T 恤下擺:幾乎到臀的最寬處,褲頭才不會從兩側露出來
+        const endX = hem === 'hip' ? hemW : sw + 10;
+        const endY = hem === 'hip' ? hipY : waistY + 20 * torsoK;
+        const lower = hem === 'hip'
+            ? [[waistW, waistN + (female ? 7 : 5)], [hemW + (female ? 0.8 : 0), hipY - (female ? 10 : 7)]]
+            : [[waistW + 1, waistN + 12], [hipW + 4, hipY + 4]];
+        const [c1, c2] = lower;
+        const rc = hem === 'hip' && female ? 1.6 : 0; // 女生下擺兩側圓角,臀線才圓滑
+        return (`M${R(neckHalf)} ${shoulderY} L${R(sw - 2.5)} ${shoulderY + 0.5} Q${R(sw)} ${shoulderY + 0.5} ${R(sw)} ${shoulderY + 4.5} ` +
+            `C${R(chestW)} ${shoulderY + 12} ${R(waistW + (female ? 3 : 2))} ${waistN - (female ? 12 : 9)} ${R(waistW)} ${waistN} ` +
+            `C${R(c1[0])} ${c1[1]} ${R(c2[0])} ${c2[1]} ${R(endX)} ${endY - rc} ` +
+            `Q${R(endX)} ${endY} ${R(endX - rc)} ${endY} ` +
+            `L${L(endX - rc)} ${endY} ` +
+            `Q${L(endX)} ${endY} ${L(endX)} ${endY - rc} ` +
+            `C${L(c2[0])} ${c2[1]} ${L(c1[0])} ${c1[1]} ${L(waistW)} ${waistN} ` +
+            `C${L(waistW + (female ? 3 : 2))} ${waistN - (female ? 12 : 9)} ${L(chestW)} ${shoulderY + 12} ${L(sw)} ${shoulderY + 4.5} ` +
+            `Q${L(sw)} ${shoulderY + 0.5} ${L(sw - 2.5)} ${shoulderY + 0.5} Z`);
+    };
+    /** 手臂 / 袖子:上端順著肩膀圓起來,往下略往外張。 */
+    const armShape = (side, len, w0, w1) => {
+        const x0 = 50 + side * (sw - 1);
+        const y0 = shoulderY + 0.5;
+        const inX = x0 - side * (w0 / 2);
+        const outX = x0 + side * (w0 / 2);
+        const dx = side * 3.5 * (len / armLen);
+        const y1 = shoulderY + 3 + len;
+        return `M${inX} ${y0 + 4} Q${inX} ${y0} ${x0} ${y0} Q${outX} ${y0} ${outX} ${y0 + 4} L${x0 + dx + side * (w1 / 2)} ${y1} L${x0 + dx - side * (w1 / 2)} ${y1} Z`;
+    };
+    // 服裝:袖長 / 褲長 / 禮服
+    const dress = female && face.outfit === capture_1.DRESS_INDEX;
+    const o = Math.min(5, Math.max(0, face.outfit));
+    const sleeveFrac = (female ? capture_1.SLEEVE_FRAC.female : capture_1.SLEEVE_FRAC.male)[o];
+    const longSleeve = sleeveFrac > 0.6;
+    const sleeveless = dress || sleeveFrac === 0;
+    const pantsLen = (female ? capture_1.PANTS_FRAC.female : capture_1.PANTS_FRAC.male)[o];
+    // 頭髮長度(女)
+    const hs = Math.min(4, Math.max(0, face.hair));
+    const femaleEnd = [0, 0, 50, 66, 86][hs];
+    const maleLong = !female && hs === 4;
+    return (__h(react_native_svg_1.default, { width: w, height: size, viewBox: `0 0 ${exports.VIEW_W} ${exports.VIEW_H}` },
+        __h(react_native_svg_1.Rect, { x: "2", y: "2", width: "96", height: "136", rx: "16", fill: "#F3EEFB" }),
+        (female ? femaleEnd > 0 : maleLong) && (__h(react_native_svg_1.G, { transform: headT },
+            __h(react_native_svg_1.Path, { d: `M33.4 34 L66.6 34 L67.5 ${(female ? femaleEnd : 60) - 10} Q67.5 ${female ? femaleEnd : 60} 57.5 ${female ? femaleEnd : 60} L42.5 ${female ? femaleEnd : 60} Q32.5 ${female ? femaleEnd : 60} 32.5 ${(female ? femaleEnd : 60) - 10} Z`, fill: hair, stroke: LINE, strokeWidth: LW, strokeLinejoin: "round" }))),
+        __h(react_native_svg_1.G, { stroke: LINE, strokeWidth: LW, strokeLinejoin: "round" },
+            __h(react_native_svg_1.Path, { d: armShape(-1, armLen, armW, armW * 0.72), fill: skin }),
+            __h(react_native_svg_1.Path, { d: armShape(1, armLen, armW, armW * 0.72), fill: skin })),
+        __h(react_native_svg_1.G, { stroke: LINE, strokeWidth: LW, strokeLinejoin: "round" },
+            __h(react_native_svg_1.Path, { d: leg(-1, 1), fill: skin }),
+            __h(react_native_svg_1.Path, { d: leg(1, 1), fill: skin })),
+        __h(react_native_svg_1.G, { fill: LINE },
+            __h(react_native_svg_1.Ellipse, { cx: 50 - hipHalf * 0.55 - 0.4, cy: legBottom + 1.2, rx: legBotW * 0.5 + 2, ry: "2.8" }),
+            __h(react_native_svg_1.Ellipse, { cx: 50 + hipHalf * 0.55 + 0.4, cy: legBottom + 1.2, rx: legBotW * 0.5 + 2, ry: "2.8" })),
+        pantsLen > 0 && (__h(react_native_svg_1.G, { fill: bottom, stroke: LINE, strokeWidth: LW, strokeLinejoin: "round" },
+            __h(react_native_svg_1.Path, { d: leg(-1, pantsLen, 0.8) }),
+            __h(react_native_svg_1.Path, { d: leg(1, pantsLen, 0.8) }))),
+        __h(react_native_svg_1.Path, { d: torsoPath(dress ? 'skirt' : 'hip'), fill: top, stroke: LINE, strokeWidth: LW, strokeLinejoin: "round" }),
+        dress && (__h(react_native_svg_1.Path, { d: `M${50 - waistW} ${waistN} Q50 ${waistN + 1.5} ${50 + waistW} ${waistN}`, stroke: bottom, strokeWidth: "3", fill: "none", strokeLinecap: "round" })),
+        !sleeveless && (__h(react_native_svg_1.G, { fill: top, stroke: LINE, strokeWidth: LW, strokeLinejoin: "round" },
+            __h(react_native_svg_1.Path, { d: armShape(-1, armLen * sleeveFrac, armW + 1.2, armW * (longSleeve ? 0.8 : 1) + 0.8) }),
+            __h(react_native_svg_1.Path, { d: armShape(1, armLen * sleeveFrac, armW + 1.2, armW * (longSleeve ? 0.8 : 1) + 0.8) }))),
+        o === (female ? capture_1.FORMAL_INDEX.female : capture_1.FORMAL_INDEX.male) && (__h(react_native_svg_1.G, null,
+            __h(react_native_svg_1.Path, { d: `M43 ${shoulderY} L50 ${shoulderY + 11} L57 ${shoulderY} Z`, fill: "#ffffffee", stroke: LINE, strokeWidth: "0.8", strokeLinejoin: "round" }),
+            !female && __h(react_native_svg_1.Path, { d: `M49 ${shoulderY + 3} L51 ${shoulderY + 3} L52 ${shoulderY + 20} L50 ${shoulderY + 24} L48 ${shoulderY + 20} Z`, fill: "#B91C1C" }))),
+        fig > 0 && !dress && (__h(react_native_svg_1.G, { fill: "none", stroke: LINE, strokeWidth: "0.9", strokeLinecap: "round", opacity: "0.7" }, female ? (__h(__Fragment, null,
+            __h(react_native_svg_1.Path, { d: `M${50 - sw * 0.62} ${shoulderY + 12 + fig * 2} Q${50 - sw * 0.32} ${shoulderY + 19 + fig * 4} ${50 - 1.5} ${shoulderY + 13 + fig * 2}` }),
+            __h(react_native_svg_1.Path, { d: `M${50 + sw * 0.62} ${shoulderY + 12 + fig * 2} Q${50 + sw * 0.32} ${shoulderY + 19 + fig * 4} ${50 + 1.5} ${shoulderY + 13 + fig * 2}` }))) : (__h(__Fragment, null,
+            __h(react_native_svg_1.Path, { d: `M${50 - sw * 0.7} ${shoulderY + 11} Q${50 - sw * 0.35} ${shoulderY + 16 + fig * 4.5} 50 ${shoulderY + 12}` }),
+            __h(react_native_svg_1.Path, { d: `M${50 + sw * 0.7} ${shoulderY + 11} Q${50 + sw * 0.35} ${shoulderY + 16 + fig * 4.5} 50 ${shoulderY + 12}` }),
+            __h(react_native_svg_1.Path, { d: `M50 ${shoulderY + 12} L50 ${shoulderY + 12 + fig * 21}` }))))),
+        fig > 0 && !female && (__h(react_native_svg_1.G, { fill: sleeveFrac > 0.3 ? top : skin, stroke: LINE, strokeWidth: LW },
+            __h(react_native_svg_1.Ellipse, { cx: 50 - sw - 1.5, cy: shoulderY + 13, rx: armW / 2 + 0.6 + fig * 2.4, ry: 5 + fig * 2.25 }),
+            __h(react_native_svg_1.Ellipse, { cx: 50 + sw + 1.5, cy: shoulderY + 13, rx: armW / 2 + 0.6 + fig * 2.4, ry: 5 + fig * 2.25 }))),
+        __h(react_native_svg_1.G, { fill: skin, stroke: LINE, strokeWidth: LW },
+            __h(react_native_svg_1.Circle, { cx: 50 - sw + 1 - 3.5, cy: shoulderY + 3 + armLen + 1.5, r: "2.7" }),
+            __h(react_native_svg_1.Circle, { cx: 50 + sw - 1 + 3.5, cy: shoulderY + 3 + armLen + 1.5, r: "2.7" })),
+        __h(react_native_svg_1.Path, { d: "M45 48 L45 62 Q50 66 55 62 L55 48 Z", transform: `translate(0 ${shoulderY - 60})`, fill: skin, stroke: LINE, strokeWidth: LW, strokeLinejoin: "round" }),
+        __h(react_native_svg_1.G, { transform: headT },
+            __h(react_native_svg_1.G, { fill: skin, stroke: LINE, strokeWidth: LW },
+                __h(react_native_svg_1.Circle, { cx: "33.3", cy: "37", r: "2.6" }),
+                __h(react_native_svg_1.Circle, { cx: "66.7", cy: "37", r: "2.6" })),
+            __h(react_native_svg_1.Path, { d: "M50 15 C 65 15 68.5 30 64.5 42 C 61.5 50 56 53.5 50 53.5 C 44 53.5 38.5 50 35.5 42 C 31.5 30 35 15 50 15 Z", fill: skin, stroke: LINE, strokeWidth: LW, strokeLinejoin: "round" }),
+            __h(react_native_svg_1.G, { fill: hair, stroke: LINE, strokeWidth: LW, strokeLinejoin: "round" },
+                hs === 1 && __h(react_native_svg_1.Path, { d: "M34.2 34 C32 8 68 8 65.8 34 C63.5 25 57.5 22 50 22 C42.5 22 36.5 25 34.2 34 Z" }),
+                hs === 3 && !female && (__h(react_native_svg_1.Path, { d: "M33.6 38 C30 2 70 2 66.4 38 C65 28 57 19.5 45 21 C38 22 34.6 28 33.6 38 Z" })),
+                ((!female && (hs === 2 || hs === 4)) || (female && hs >= 2)) && (__h(react_native_svg_1.Path, { d: "M33.6 38 C31 3 69 3 66.4 38 C64 30 58 26 50 26 C42 26 36 30 33.6 38 Z" }))),
+            hs === 3 && !female && (__h(react_native_svg_1.Path, { d: "M40 17 C48 12 58 14 63 22", stroke: "#ffffff77", strokeWidth: "2", fill: "none", strokeLinecap: "round" })),
+            __h(react_native_svg_1.G, { stroke: LINE, strokeWidth: "1.3", strokeLinecap: "round", fill: "none" },
+                __h(react_native_svg_1.Path, { d: "M39.5 30.5 Q43 28.8 46.5 30.3" }),
+                __h(react_native_svg_1.Path, { d: "M53.5 30.3 Q57 28.8 60.5 30.5" })),
+            __h(react_native_svg_1.Ellipse, { cx: "43", cy: "36", rx: "2.3", ry: "3", fill: LINE }),
+            __h(react_native_svg_1.Ellipse, { cx: "57", cy: "36", rx: "2.3", ry: "3", fill: LINE }),
+            __h(react_native_svg_1.Circle, { cx: "43.8", cy: "34.8", r: "0.9", fill: "#fff" }),
+            __h(react_native_svg_1.Circle, { cx: "57.8", cy: "34.8", r: "0.9", fill: "#fff" }),
+            female && (__h(react_native_svg_1.G, { stroke: LINE, strokeWidth: "1.2", strokeLinecap: "round" },
+                __h(react_native_svg_1.Path, { d: "M40.5 33.6 L38.5 32.2" }),
+                __h(react_native_svg_1.Path, { d: "M59.5 33.6 L61.5 32.2" }))),
+            __h(react_native_svg_1.G, { fill: "#FF8FA3", opacity: "0.35" },
+                __h(react_native_svg_1.Circle, { cx: "39", cy: "43", r: "3" }),
+                __h(react_native_svg_1.Circle, { cx: "61", cy: "43", r: "3" })),
+            __h(react_native_svg_1.Path, { d: "M49.2 40.5 Q50.8 42.5 49.4 43", stroke: LINE, strokeWidth: "0.9", fill: "none", strokeLinecap: "round" }),
+            glasses && (__h(react_native_svg_1.G, { stroke: "#2B2233", strokeWidth: "1.4", fill: "#ffffff55" },
+                __h(react_native_svg_1.Circle, { cx: "43", cy: "36", r: "5.5" }),
+                __h(react_native_svg_1.Circle, { cx: "57", cy: "36", r: "5.5" }),
+                __h(react_native_svg_1.Path, { d: "M48.5 36 L51.5 36" }))),
+            __h(react_native_svg_1.Path, { d: "M45.5 46.5 Q50 50.5 54.5 46.5", stroke: LINE, strokeWidth: "1.5", fill: "none", strokeLinecap: "round" }))));
+}
+
+}
+};
+const __cache = {};
+function __r(id) {
+  if (__cache[id]) return __cache[id].exports;
+  const m = { exports: {} };
+  __cache[id] = m;
+  __defs[id](m, m.exports, __r);
+  return m.exports;
+}
+window.__AV = {"src/lib/avatar/v2/scene.ts": __r("src/lib/avatar/v2/scene.ts"),"src/lib/avatar/v2/svg.ts": __r("src/lib/avatar/v2/svg.ts"),"src/lib/avatar/v2/params.ts": __r("src/lib/avatar/v2/params.ts"),"src/lib/avatar/v2/matrix.ts": __r("src/lib/avatar/v2/matrix.ts"),"src/lib/avatar/classic/ClassicAvatar.tsx": __r("src/lib/avatar/classic/ClassicAvatar.tsx"),"src/lib/capture.ts": __r("src/lib/capture.ts")};
+</script>
+<script>// Avatar Studio 前端。引擎與 V1 由 bundle.mjs 打包成 window.__AV。
+(function () {
+  const AV = window.__AV;
+  const scene = AV['src/lib/avatar/v2/scene.ts'];
+  const svgm = AV['src/lib/avatar/v2/svg.ts'];
+  const params = AV['src/lib/avatar/v2/params.ts'];
+  const matrix = AV['src/lib/avatar/v2/matrix.ts'];
+  const classic = AV['src/lib/avatar/classic/ClassicAvatar.tsx'];
+  const cap = AV['src/lib/capture.ts'];
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const el = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') e.className = v;
+      else if (k === 'html') e.innerHTML = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v);
+    }
+    for (const c of kids.flat()) e.append(c && c.nodeType ? c : document.createTextNode(c ?? ''));
+    return e;
+  };
+
+  // ───────── 狀態 ─────────
+  const STYLES = [
+    { id: 'us', name: '美式 V2', ready: true },
+    { id: 'kr', name: '韓式 V2(Phase 5)', ready: false },
+    { id: 'jp', name: '日式 V2(Phase 5)', ready: false },
+  ];
+  const state = {
+    input: { ...scene.DEFAULT_INPUT, years: 25 },
+    tab: 'compare',
+    style: 'us',
+    anchors: false,
+    hide: new Set(),
+    pointsPart: '',
+    matrixId: 'gender',
+    withV1: false,
+    seed: 7,
+    count: 24,
+  };
+  try {
+    const saved = localStorage.getItem('avatar-studio-input');
+    if (saved) Object.assign(state.input, JSON.parse(saved));
+  } catch (e) {}
+
+  // ───────── 參數定義 ─────────
+  const CONTROLS = [
+    ['gender', '性別(0 男 … 7 女)', 0, 7, 1],
+    ['years', '年紀(歲)', 5, 80, 1],
+    ['build', '體型(0–1,5 段)', 0, 1, 0.25],
+    ['height', '身高(0–1)', 0, 1, 0.05],
+    ['figure', '身材 0–3', 0, 3, 1],
+    ['hair', '髮型 0–4', 0, 4, 1],
+    ['hairTexture', '髮質(保留欄位)', 0, 1, 1],
+    ['hairColor', '髮色 0–9', 0, 9, 1],
+    ['outfit', '服裝索引 0–5', 0, 5, 1],
+    ['topHue', '上衣色 0–14', 0, 14, 1],
+    ['topLight', '上衣亮暗', 0, 1, 1],
+    ['botHue', '下身色 0–14', 0, 14, 1],
+    ['botLight', '下身亮暗', 0, 1, 1],
+    ['skin', '膚色 0–10', 0, 10, 1],
+  ];
+
+  const faceOf = (inp) => ({ v: 2, gender: inp.gender, skin: inp.skin, hair: inp.hair, hairTexture: inp.hairTexture, hairColor: inp.hairColor, topHue: inp.topHue, topLight: inp.topLight, botHue: inp.botHue, botLight: inp.botLight, outfit: inp.outfit, figure: inp.figure, age: inp.age, years: inp.years });
+  const norm = (patch) => {
+    const inp = { ...scene.DEFAULT_INPUT, ...patch };
+    if (inp.years != null) inp.age = cap.yearsToStage(inp.years);
+    return inp;
+  };
+
+  let uid = 0;
+  const v2svg = (inp, opts = {}) => {
+    const full = norm(inp);
+    const sc = scene.buildScene(full);
+    const shown = state.hide.size ? { ...sc, parts: sc.parts.filter((p) => !state.hide.has(p.id)) } : sc;
+    let s = svgm.sceneToSvg(shown, scene.paletteFor(full), { anchors: !!opts.anchors, background: opts.bg, idPrefix: 'u' + uid++ + '_' });
+    if (opts.points) s = s.replace('</svg>', pointsOverlay(sc, opts.points) + '</svg>');
+    return s;
+  };
+  const v1svg = (inp, size) => {
+    const full = norm(inp);
+    return classic.ClassicAvatar({ face: faceOf(full), size, build: full.build, height: full.height, region: 'asia', glasses: full.glasses });
+  };
+  const fit = (svg, w, h) => svg.replace(/<svg([^>]*?) width="[^"]*" height="[^"]*"/, `<svg$1 width="${w}" height="${h}"`);
+  const v2sized = (inp, h, opts) => fit(v2svg(inp, opts), (h * 1000) / 1400, h);
+  const v1sized = (inp, h) => v1svg(inp, h);
+
+  function pointsOverlay(sc, partId) {
+    const part = sc.parts.find((p) => p.id === partId);
+    if (!part) return '';
+    const dots = [];
+    const walk = (n) => {
+      if (n.k === 'g') return n.kids.forEach(walk);
+      const nums = (n.d.match(/-?\d*\.?\d+/g) || []).map(Number);
+      const tx = n.tf ? n.tf[0] : 0;
+      const ty = n.tf ? n.tf[1] : 0;
+      for (let i = 0; i + 1 < nums.length; i += 2) {
+        const isEnd = i === 0 || (i - 2) % 6 === 4;
+        dots.push(`<circle cx="${nums[i] + tx}" cy="${nums[i + 1] + ty}" r="${isEnd ? 4.5 : 2}" fill="${isEnd ? '#ff2d55' : '#00b4ff'}" opacity="${isEnd ? 1 : 0.55}"/>`);
+      }
+    };
+    walk(part.node);
+    return `<g data-overlay="points">${dots.join('')}</g>`;
+  }
+
+  // ───────── 版面 ─────────
+  const app = $('#app');
+  const side = el('div', { class: 'side' });
+  const main = el('div', { class: 'main' });
+  app.append(side, main);
+
+  function save() {
+    try { localStorage.setItem('avatar-studio-input', JSON.stringify(state.input)); } catch (e) {}
+  }
+
+  function buildSide() {
+    side.innerHTML = '';
+    side.append(el('h1', {}, 'Avatar Studio'));
+    const rows = [];
+    for (const [key, label, lo, hi, step] of CONTROLS) {
+      const val = state.input[key] ?? (key === 'years' ? 25 : 0);
+      const out = el('output', {}, String(val));
+      const inp = el('input', { type: 'range', min: lo, max: hi, step, value: val });
+      inp.addEventListener('input', () => {
+        state.input[key] = Number(inp.value);
+        out.textContent = inp.value;
+        if (key === 'years') state.input.age = cap.yearsToStage(Number(inp.value));
+        save();
+        renderMain();
+        syncJson();
+      });
+      rows.push(el('label', { class: 'ctl' }, el('span', {}, label), inp, out));
+    }
+    const gl = el('input', { type: 'checkbox' });
+    gl.checked = !!state.input.glasses;
+    gl.addEventListener('change', () => { state.input.glasses = gl.checked; save(); renderMain(); syncJson(); });
+    rows.push(el('label', { class: 'ctl chk' }, gl, '眼鏡'));
+    const st = el('select', {}, ...STYLES.map((s) => el('option', { value: s.id, ...(s.ready ? {} : { disabled: 'disabled' }) }, s.name)));
+    st.value = state.style;
+    rows.push(el('label', { class: 'ctl' }, el('span', {}, '美術模板'), st));
+    side.append(...rows);
+
+    // JSON
+    const ta = el('textarea', { id: 'json', rows: 9, spellcheck: 'false' });
+    side.append(el('h2', {}, 'JSON 匯入 / 匯出'), ta);
+    const btns = el('div', { class: 'btns' },
+      el('button', { onclick: () => { try { Object.assign(state.input, JSON.parse(ta.value)); save(); buildSide(); renderMain(); } catch (e) { alert('JSON 格式錯誤:' + e.message); } } }, '套用'),
+      el('button', { onclick: () => navigator.clipboard && navigator.clipboard.writeText(ta.value) }, '複製'),
+      el('button', { onclick: () => { const a = el('a', { href: URL.createObjectURL(new Blob([ta.value], { type: 'application/json' })), download: 'avatar-input.json' }); a.click(); } }, '下載'),
+      el('button', { onclick: () => { state.input = { ...scene.DEFAULT_INPUT, years: 25 }; save(); buildSide(); renderMain(); } }, '重設'),
+    );
+    side.append(btns);
+    syncJson();
+  }
+  function syncJson() {
+    const ta = $('#json');
+    if (ta) ta.value = JSON.stringify(state.input, null, 1);
+  }
+
+  const TABS = [['compare', 'V1 / V2 比較'], ['sizes', '縮圖 32/48/64'], ['matrix', '測試矩陣'], ['sheet', 'Contact Sheet'], ['debug', '骨架 / 控制點'], ['styles', '三種模板']];
+  function tabs() {
+    return el('div', { class: 'tabs' }, ...TABS.map(([id, name]) => el('button', { class: state.tab === id ? 'on' : '', onclick: () => { state.tab = id; renderMain(); } }, name)));
+  }
+
+  const tile = (html, label, cls = '') => el('figure', { class: 'tile ' + cls, html: `${html}<figcaption>${label}</figcaption>` });
+
+  function renderMain() {
+    main.innerHTML = '';
+    main.append(tabs());
+    const body = el('div', { class: 'body' });
+    main.append(body);
+    const inp = state.input;
+    if (state.tab === 'compare') {
+      const wrap = el('div', { class: 'row' });
+      wrap.append(tile(v1sized(inp, 640), 'V1 經典小人(ClassicAvatar,未動)'), tile(v2sized(inp, 640, { bg: '#F4F1EC' }), 'V2 美式(分層向量 + 材質)'));
+      body.append(wrap);
+      const d = scene.buildScene(norm(inp)).derived;
+      body.append(el('pre', { class: 'info' }, '推導參數 ' + JSON.stringify(Object.fromEntries(Object.entries(d).map(([k, v]) => [k, Math.round(v * 1000) / 1000])))));
+    }
+    if (state.tab === 'sizes') {
+      const list = [{ ...inp }, { ...inp, gender: 7 - Math.min(7, inp.gender) }, { ...inp, hair: (inp.hair + 2) % 5, years: 12 }, { ...inp, build: 1, years: 45 }];
+      for (const it of list) {
+        const row = el('div', { class: 'row sizes' });
+        for (const px of [32, 48, 64, 128, 256]) {
+          row.append(tile(v1sized(it, px), `V1 ${px}px`, 'sm'), tile(v2sized(it, px, { bg: '#F4F1EC' }), `V2 ${px}px`, 'sm'));
+        }
+        body.append(row);
+      }
+    }
+    if (state.tab === 'matrix') {
+      const sel = el('select', { onchange: (e) => { state.matrixId = e.target.value; renderMain(); } }, ...matrix.MATRICES.map((m) => el('option', { value: m.id }, m.title)));
+      sel.value = state.matrixId;
+      const v1 = el('input', { type: 'checkbox' });
+      v1.checked = state.withV1;
+      v1.addEventListener('change', () => { state.withV1 = v1.checked; renderMain(); });
+      body.append(el('div', { class: 'bar' }, sel, el('label', {}, v1, ' 同時顯示 V1')));
+      const m = matrix.MATRICES.find((x) => x.id === state.matrixId);
+      for (const r of m.rows) {
+        body.append(el('h3', {}, r.title));
+        const row = el('div', { class: 'row wrap' });
+        for (const c of r.cases) {
+          const it = { ...inp, ...m.base, ...(r.base || {}), ...c.patch };
+          row.append(tile(v2sized(it, 300, { bg: '#F4F1EC' }) + (state.withV1 ? v1sized(it, 300) : ''), c.label, 'mx'));
+        }
+        body.append(row);
+      }
+    }
+    if (state.tab === 'sheet') {
+      const seed = el('input', { type: 'number', value: state.seed, style: 'width:70px' });
+      const cnt = el('input', { type: 'number', value: state.count, style: 'width:70px' });
+      body.append(el('div', { class: 'bar' }, '種子', seed, '數量', cnt, el('button', { onclick: () => { state.seed = Number(seed.value); state.count = Number(cnt.value); renderMain(); } }, '產生')));
+      const list = matrix.randomCharacters(state.count, state.seed);
+      const row = el('div', { class: 'row wrap' });
+      list.forEach((it, i) => row.append(tile(v2sized(it, 220, { bg: '#F4F1EC' }), `#${i + 1} g${it.gender} ${it.years}歲 o${it.outfit} h${it.hair}`, 'mx')));
+      body.append(row);
+    }
+    if (state.tab === 'debug') {
+      const sc = scene.buildScene(norm(inp));
+      const ids = sc.parts.map((p) => p.id);
+      const an = el('input', { type: 'checkbox' });
+      an.checked = state.anchors;
+      an.addEventListener('change', () => { state.anchors = an.checked; renderMain(); });
+      const ps = el('select', { onchange: (e) => { state.pointsPart = e.target.value; renderMain(); } }, el('option', { value: '' }, '(不顯示控制點)'), ...ids.map((id) => el('option', { value: id }, id)));
+      ps.value = state.pointsPart;
+      body.append(el('div', { class: 'bar' }, el('label', {}, an, ' 骨架與錨點'), '控制點:', ps));
+      const hides = el('div', { class: 'parts' }, ...ids.map((id) => {
+        const c = el('input', { type: 'checkbox' });
+        c.checked = !state.hide.has(id);
+        c.addEventListener('change', () => { c.checked ? state.hide.delete(id) : state.hide.add(id); renderMain(); });
+        return el('label', {}, c, id);
+      }));
+      body.append(hides);
+      body.append(tile(v2sized(inp, 900, { bg: '#F4F1EC', anchors: state.anchors, points: state.pointsPart }), '紅點 = 路徑端點 / 錨點,藍點 = 貝茲控制柄'));
+    }
+    if (state.tab === 'styles') {
+      const row = el('div', { class: 'row' });
+      for (const s of STYLES) {
+        row.append(s.ready ? tile(v2sized(inp, 560, { bg: '#F4F1EC' }), s.name) : tile('<div class="soon">尚未製作<br>(Phase 5)</div>', s.name));
+      }
+      body.append(row);
+      body.append(el('p', { class: 'note' }, '三種風格共用同一套 Rig、參數與材質系統;韓、日在基礎人物通過驗收後才會製作。'));
+    }
+  }
+
+  buildSide();
+  renderMain();
+})();
+</script></body></html>

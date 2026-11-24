@@ -64,7 +64,7 @@ export function head(rig: Rig, d: Derived, c: Ctx): Part[] {
     const by = f.browY;
     const thick = (0.034 - 0.017 * g) * (1 - 0.15 * d.elder) * (1 - 0.2 * (1 - d.maturity));
     const arch = 0.012 + 0.016 * g;
-    const slope = 0.012 - 0.014 * g; // 男生略下壓、女生外揚
+    const slope = 0.0 - 0.006 * g; // 男生平、女生微微外揚
     const top: CPt[] = [P(s * x0, by + 0.008), P(s * (x0 + (x1 - x0) * 0.5), by - arch - slope * 0.4), P(s * x1, by - slope + 0.004)];
     const bot: CPt[] = [P(s * x1, by - slope + 0.004 + thick * 0.55), P(s * (x0 + (x1 - x0) * 0.5), by - arch + thick - slope * 0.4), P(s * x0, by + 0.008 + thick)];
     return P_(smooth([...top, ...bot]), { fill: 'hair.deep', stroke: 'hair.deep', sw: c.swd * 0.5 });
@@ -88,13 +88,13 @@ export function head(rig: Rig, d: Derived, c: Ctx): Part[] {
     const pup = iR * 0.46;
     const [hx, hy] = P(cx - s * rx * 0.24, cy - ry * 0.3);
     const upper = smooth([P(cx - rx * 1.08, cy + ry * 0.12), P(cx - rx * 0.5, cy - ry * 0.95), P(cx + rx * 0.5, cy - ry * 0.98), P(cx + rx * 1.1, cy + ry * 0.04)], false);
-    const flickLen = 0.03 + 0.05 * g;
+    const flickLen = 0.018 + 0.03 * g;
     const flick = smooth([P(cx + s * rx * 1.06, cy + ry * 0.02), P(cx + s * (rx * 1.06 + flickLen), cy - ry * 0.28 - flickLen * 0.4)], false);
     const lowerLid = smooth([P(cx - rx * 0.8, cy + ry * 0.78), P(cx, cy + ry * 1.0), P(cx + rx * 0.8, cy + ry * 0.78)], false);
     return G_([
-      G_([P_(eyeD, { fill: 'eye.white' }), P_(circle(ix, iy, iR), { fill: 'eye.iris' }), P_(circle(ix, iy + iR * 0.28, iR * 0.7), { fill: 'eye.irisDeep', op: 0.0 }), P_(circle(ix, iy, pup), { fill: 'eye.pupil' }), P_(circle(hx, hy, iR * 0.26), { fill: 'white' }), P_(circle(hx + iR * 0.5, hy + iR * 0.55, iR * 0.12), { fill: 'white', op: 0.85 }), P_(`M ${ix - iR} ${iy} A ${iR} ${iR} 0 0 0 ${ix + iR} ${iy} A ${iR} ${iR} 0 0 0 ${ix - iR} ${iy} Z`, { fill: 'none', stroke: 'eye.irisDeep', sw: c.swd * 0.7, op: 0.7 })], eyeD),
+      G_([P_(eyeD, { fill: 'eye.white' }), G_([P_(circle(ix, iy, iR), { fill: 'eye.irisHi' }), P_(circle(ix, iy, iR), { fill: 'eye.iris', tf: [0, -iR * 0.34] })], circle(ix, iy, iR)), P_(circle(ix, iy, pup), { fill: 'eye.pupil' }), P_(circle(hx, hy, iR * 0.26), { fill: 'white' }), P_(circle(hx + iR * 0.5, hy + iR * 0.55, iR * 0.12), { fill: 'white', op: 0.85 }), P_(`M ${ix - iR} ${iy} A ${iR} ${iR} 0 0 0 ${ix + iR} ${iy} A ${iR} ${iR} 0 0 0 ${ix - iR} ${iy} Z`, { fill: 'none', stroke: 'eye.irisDeep', sw: c.swd * 0.7, op: 0.7 })], eyeD),
       stroke(upper, 'ink', c.sw * 0.95),
-      stroke(flick, 'ink', c.sw * 0.7, clamp((g - 0.2) / 0.5)),
+      stroke(flick, 'ink', c.sw * 0.95, clamp((g - 0.2) / 0.5)),
       stroke(lowerLid, 'skin.deep', c.swd * 0.8, 0.55),
     ]);
   });
@@ -127,7 +127,7 @@ export function head(rig: Rig, d: Derived, c: Ctx): Part[] {
   });
 
   // ── 年紀細節:眼角紋、法令紋、額頭紋 ──
-  if (d.elder > 0.05) {
+  {
     const a = clamp(d.elder * 1.4);
     const lines: Node[] = ([-1, 1] as const).flatMap((s) => [
       stroke(smooth([P(s * (f.eyeX + f.eyeRx * 1.25), f.eyeY + 0.02), P(s * (f.eyeX + f.eyeRx * 1.8), f.eyeY + 0.0)], false), 'skin.deep', c.swd * 0.8, a),

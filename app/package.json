@@ -41,6 +41,8 @@
     "avatar:build": "node scripts/avatar/build.mjs",
     "avatar:test": "node scripts/avatar/build.mjs && node scripts/avatar/test.mjs us-m && node scripts/avatar/test.mjs us-f && node scripts/avatar/test.mjs kr-m",
     "avatar:trace": "node scripts/avatar/raster/kr-male.mjs",
+    "avatar:studio": "node scripts/avatar/studio.mjs",
+    "avatar:test-v2": "node scripts/avatar/test-v2.mjs",
     "lint": "expo lint"
   },
   "private": true

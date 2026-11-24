@@ -165,16 +165,14 @@ export function clothes(rig: Rig, d: Derived, id: OutfitId, c: Ctx): Part[] {
   const tex: Node[] = [];
   // 折痕:腰部、胸下
   for (const s of [-1, 1]) {
-    tex.push(stroke(D([[s * (w.waist + ease) * 0.92, y.waist + 0.07], [s * w.waist * 0.5, y.waist + 0.15 + 0.06 * pos], [s * w.waist * 0.12, y.waist + 0.13]], false), 'top.deep', c.swd, 0.4 + 0.3 * pos));
-    tex.push(stroke(D([[s * (w.armpit + ease * 0.9), y.armpit + 0.1], [s * (w.chest * 0.6), y.chest + 0.12 + 0.03 * g]], false), 'top.deep', c.swd, 0.45));
+    tex.push(stroke(D([[s * (w.waist + ease) * 0.92, y.waist + 0.07], [s * w.waist * 0.5, y.waist + 0.15 + 0.06 * pos], [s * w.waist * 0.12, y.waist + 0.13]], false), 'top.deep', c.swd, clamp(pos * 1.2 + 0.25 * g)));
+    tex.push(stroke(D([[s * (w.armpit + ease * 0.9), y.armpit + 0.1], [s * (w.chest * 0.6), y.chest + 0.12 + 0.03 * g]], false), 'top.deep', c.swd, 0.4));
   }
   // 高光:左肩與胸
   tex.push(stroke(D([[-w.shoulder * 0.55, y.shoulder + 0.14], [-w.chest * 0.78, y.chest - 0.02], [-w.waist * 0.8, y.waist - 0.1]], false), 'top.hi', Hh * 0.05, 0.28));
   // 胸型(女):胸下陰影,隨 genderT 與身材出現
-  const bust = clamp(g * (0.5 + d.figureA));
-  if (bust > 0.15) {
-    for (const s of [-1, 1]) tex.push(stroke(D([[s * w.chest * 0.82, y.chest + 0.1], [s * w.chest * 0.45, y.chest + 0.16], [s * 0.04, y.chest + 0.1]], false), 'top.deep', c.swd * 1.1, 0.35 + 0.4 * bust));
-  }
+  const bust = clamp((g - 0.45) * 1.8 * (0.5 + d.figureA));
+  for (const s of [-1, 1]) tex.push(stroke(D([[s * w.chest * 0.82, y.chest + 0.1], [s * w.chest * 0.45, y.chest + 0.16], [s * 0.04, y.chest + 0.1]], false), 'top.deep', c.swd * 1.1, bust * 0.75));
   // 款式細節
   const neckTrim = (lowY: number) => stroke(D([[-w.neck * 1.12 - 0.06, nb - 0.04], [-w.neck * 0.6 - 0.04, nb + lowY * 0.78], [0, nb + lowY], [w.neck * 0.6 + 0.04, nb + lowY * 0.78], [w.neck * 1.12 + 0.06, nb - 0.04]], false), 'top.trim', c.sw * 1.2);
   if (kind === 'tee') details.push(neckTrim(0.17));
@@ -237,7 +235,7 @@ export function clothes(rig: Rig, d: Derived, id: OutfitId, c: Ctx): Part[] {
       const fr = armFrame(rig, s);
       const W = (tt: number) => armWidthAt(rig, tt);
       const flare = kind === 'tee' ? 0.012 : kind === 'blouse' ? 0.05 : 0.0;
-      const es = ease * 0.85;
+      const es = ease * 0.6;
       const outerTs = [0, 0.26, 0.52, 0.76, t].filter((v, i, a) => v < t - 0.001 || i === a.length - 1).filter((v, i, a) => a.indexOf(v) === i && v <= t);
       const outer: UPt[] = outerTs.map((tt, i) => {
         const p = fr.at(tt, W(tt) + es + (i === outerTs.length - 1 ? flare : 0));

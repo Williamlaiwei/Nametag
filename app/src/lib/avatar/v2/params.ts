@@ -91,7 +91,7 @@ export function derive(inp: AvatarInput, style: StyleSpec): Derived {
     0.12 * genderT * maturity -
     0.1 * elder;
   const statureBase = lerp(1080, 1300, clamp(inp.height)) * lerp(1, 0.955, genderT * maturity);
-  const stature = statureBase * lerpTable(STATURE_BY_YEARS, years);
+  const stature = statureBase * lerpTable(STATURE_BY_YEARS, years) * (1 - 0.05 * elder);
 
   const faceWidth = (1 - 0.04 * genderT) * (1 + 0.11 * buildN) * (1 + 0.04 * (1 - maturity));
   const jawWidth = lerp(1.1, 0.84, genderT) * (1 + 0.16 * buildN) * lerp(0.82, 1, maturity);
@@ -100,7 +100,7 @@ export function derive(inp: AvatarInput, style: StyleSpec): Derived {
   const neckWidth = lerp(1.06, 0.84, genderT) * (1 + 0.24 * buildN) * lerp(0.82, 1, maturity) * (1 + 0.1 * elder);
   const featureSpacing = lerp(1, 1.1, 1 - maturity) * lerp(1, 1.04, genderT) * (1 + 0.05 * buildN);
   const facialMaturity = maturity;
-  const eyeScale = lerp(1.0, 1.14, 1 - maturity) * lerp(1, 1.1, genderT) * (1 - 0.06 * elder);
+  const eyeScale = Math.min(1.12, lerp(1.0, 1.08, 1 - maturity) * lerp(1, 1.06, genderT) * (1 - 0.06 * elder));
 
   return {
     genderT, maturity, elder, buildN, heightN, figureA, headRatio, stature,

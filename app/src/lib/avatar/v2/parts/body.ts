@@ -98,13 +98,13 @@ export function armGeo(rig: Rig, side: 1 | -1): ArmGeo {
     o(0.52, w.arm1), //                          3 外側手肘
     o(0.76, fore), //                            4 外側前臂
     o(1, w.arm2), //                             5 外側手腕
-    o(1, w.arm2 * 1.55, 0.2), //                 6 手背外側
-    o(1, w.arm2 * 1.75, 0.42), //                7 指根外
-    o(1, w.arm2 * 1.2, 0.58), //                 8 指尖外
-    o(1, w.arm2 * 0.1, 0.63), //                 9 指尖中
-    o(1, -w.arm2 * 1.0, 0.57), //                10 指尖內
-    o(1, -w.arm2 * 1.55, 0.36), //               11 拇指根
-    o(1, -w.arm2 * 1.2, 0.17), //                12 手掌內
+    o(1, w.arm2 * 1.55, 0.16), //                 6 手背外側
+    o(1, w.arm2 * 1.75, 0.34), //                7 指根外
+    o(1, w.arm2 * 1.2, 0.47), //                 8 指尖外
+    o(1, w.arm2 * 0.1, 0.51), //                 9 指尖中
+    o(1, -w.arm2 * 1.0, 0.46), //                10 指尖內
+    o(1, -w.arm2 * 1.55, 0.29), //               11 拇指根
+    o(1, -w.arm2 * 1.2, 0.14), //                12 手掌內
     o(1, -w.arm2), //                            13 內側手腕
     o(0.76, -fore), //                           14 內側前臂
     o(0.52, -w.arm1), //                         15 內側手肘
@@ -114,13 +114,13 @@ export function armGeo(rig: Rig, side: 1 | -1): ArmGeo {
   const W: Pt = [J[0] + dir[0] * L, J[1] + dir[1] * L];
   const E: Pt = [J[0] + dir[0] * L * 0.52, J[1] + dir[1] * L * 0.52];
   const tp = (p: CPt) => rig.P(p[0], p[1]);
-  const thumbA = tp(at(1, -w.arm2 * 0.9, J, 0.14));
-  const thumbB = tp(at(1, -w.arm2 * 1.15, J, 0.28));
-  const thumbC = tp(at(1, -w.arm2 * 0.8, J, 0.4));
+  const thumbA = tp(at(1, -w.arm2 * 0.9, J, 0.11));
+  const thumbB = tp(at(1, -w.arm2 * 1.15, J, 0.22));
+  const thumbC = tp(at(1, -w.arm2 * 0.8, J, 0.32));
   const thumb = smooth([thumbA, thumbB, thumbC], false);
   const creases = [0.55, -0.35].map((o) => {
-    const a = tp(at(1, w.arm2 * o, J, 0.48));
-    const b = tp(at(1, w.arm2 * (o + 0.05), J, 0.62));
+    const a = tp(at(1, w.arm2 * o, J, 0.4));
+    const b = tp(at(1, w.arm2 * (o + 0.05), J, 0.5));
     return smooth([a, b], false);
   });
   return { pts, hand: { thumb, creases }, J, E, W };
