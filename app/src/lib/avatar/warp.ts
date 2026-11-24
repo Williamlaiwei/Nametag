@@ -83,15 +83,20 @@ export function shade(hex: string, amt: number): string {
 }
 
 // ───────── 身高:改變整體比例,不是等比例縮放 ─────────
-// 腳底與鞋子固定;腿拉長最多(±30%),軀幹微調(±8%),頭、臉、頭髮、眼鏡大小不變、整個往上或下平移。
-// 這樣高的人是腿比較長、頭相對較小,矮的人相反。座標是 1000×1400 畫布。
+// 腳底與鞋子固定;腿拉長最多(±30%),軀幹微調(±8%);頭、臉、頭髮、眼鏡以下巴為基準隨身高縮放(最高 ×0.75、最矮 ×1.25)並平移。
+// 這樣高的人是腿比較長、頭相對較小,矮的人腿短、頭相對較大。座標是 1000×1400 畫布。
 
 /** 垂直分區(畫布座標):shoulder 以上整體平移;shoulder–crotch 軀幹;crotch–foot 腿;foot 以下鞋子不動 */
-export type Zones = { shoulder: number; crotch: number; foot: number };
+export type Zones = { shoulder: number; crotch: number; foot: number; chin?: number };
 export const MALE_ZONES: Zones = { shoulder: 420, crotch: 821, foot: 1240 };
 export const FEMALE_ZONES: Zones = { shoulder: 410, crotch: 796, foot: 1215 };
 
-export type HeightWarp = { a: number; b: number; headDy: number; z: Zones };
+/** 下巴的 y(頭縮放的基準點,脖子在這裡接上身體) */
+const DEFAULT_CHIN = 380;
+/** 頭的縮放幅度:height 每偏離 0.5 一單位,頭縮放 1 - 0.5 單位(高 → 頭小) */
+const HEAD_SCALE_K = 0.5;
+
+export type HeightWarp = { a: number; b: number; headDy: number; headScale: number; z: Zones };
 
 /** height 0–1(0.5 = 參考圖的身高) */
 export function heightWarp(height: number, z: Zones = MALE_ZONES): HeightWarp {
@@ -100,7 +105,7 @@ export function heightWarp(height: number, z: Zones = MALE_ZONES): HeightWarp {
   const b = h * 0.16;
   const yc = z.foot - (z.foot - z.crotch) * (1 + a);
   const ys = yc - (z.crotch - z.shoulder) * (1 + b);
-  return { a, b, headDy: ys - z.shoulder, z };
+  return { a, b, headDy: ys - z.shoulder, headScale: 1 - h * HEAD_SCALE_K, z };
 }
 
 function mapY(y: number, hw: HeightWarp): number {
@@ -118,10 +123,12 @@ export function warpPathY(d: string, hw: HeightWarp): string {
   return mapPairs(d, (x, y) => [x, mapY(y, hw)]);
 }
 
-/** 頭、頭髮、眼鏡:整塊上下平移,大小不變 */
+/** 頭、頭髮、眼鏡:以下巴為基準縮放(高 → 小、矮 → 大),再跟著肩膀上下平移 */
 export function shiftPathY(d: string, hw: HeightWarp): string {
-  if (hw.headDy === 0) return d;
-  return mapPairs(d, (x, y) => [x, y + hw.headDy]);
+  if (hw.headDy === 0 && hw.headScale === 1) return d;
+  const chin = hw.z.chin ?? DEFAULT_CHIN;
+  const s = hw.headScale;
+  return mapPairs(d, (x, y) => [CENTER_X + (x - CENTER_X) * s, chin + hw.headDy + (y - chin) * s]);
 }
 
 /** 預留頭頂空間:最高的人(height=1)髮頂約在 y=-90 */

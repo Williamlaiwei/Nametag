@@ -81,7 +81,8 @@ function runCharacter(ch) {
   check(total[0] < total[1] && total[1] < total[2], `整體高度 矮 ${total[0]} < 中 ${total[1]} < 高 ${total[2]}`);
   const headW = hs.map((x) => x.head.maxX - x.head.minX);
   const headH = hs.map((x) => x.head.maxY - x.head.minY);
-  check(headW.every((v) => Math.abs(v - headW[0]) <= 2) && headH.every((v) => Math.abs(v - headH[0]) <= 2), `頭的大小不隨身高改變(寬 ${headW.join('/')} 高 ${headH.join('/')},允許 ±2)`);
+  check(headW[0] > headW[1] && headW[1] > headW[2] && headH[0] > headH[1] && headH[1] > headH[2], `頭的大小隨身高改變:矮最大、高最小(寬 ${headW.join('/')} 高 ${headH.join('/')})`);
+  check(Math.abs(headW[0] / headW[1] - 1.25) <= 0.03 && Math.abs(headW[2] / headW[1] - 0.75) <= 0.03, `頭寬倍率 矮 ×${(headW[0] / headW[1]).toFixed(2)} 高 ×${(headW[2] / headW[1]).toFixed(2)}(目標 1.25 / 0.75)`);
   const ratio = hs.map((x, i) => headH[i] / total[i]);
   check(ratio[0] > ratio[1] && ratio[1] > ratio[2], `頭身比隨身高改變(頭佔全身 ${ratio.map((r) => r.toFixed(3)).join(' > ')}),不是等比例縮放`);
   check(hs[2].all.minY >= VIEW_TOP + 4, `最高的人頭頂 y=${hs[2].all.minY} 在畫面內`);

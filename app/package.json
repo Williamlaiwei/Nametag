@@ -40,7 +40,8 @@
     "web": "expo start --web",
     "avatar:build": "node scripts/avatar/build.mjs",
     "avatar:test": "node scripts/avatar/build.mjs && node scripts/avatar/test.mjs us-m && node scripts/avatar/test.mjs us-f && node scripts/avatar/test.mjs kr-m",
-    "avatar:trace": "node scripts/avatar/raster/kr-male.mjs"
+    "avatar:trace": "node scripts/avatar/raster/kr-male.mjs",
+    "lint": "expo lint"
   },
   "private": true
 }

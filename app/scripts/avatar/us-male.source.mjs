@@ -395,7 +395,7 @@ const glassesShapes = [
 
 /**
  * 圖層順序(由下到上),與 docs/avatar-spec.md 一致。
- * warp: body 隨體型拉寬、隨身高分段拉伸;shift 鞋子隨體型平移;head 頭與頭髮隨身高平移(大小不變)。
+ * warp: body 隨體型拉寬、隨身高分段拉伸;shift 鞋子隨體型平移;head 頭與頭髮以下巴為基準隨身高縮放並平移。
  * variants 為 null = 這個版本沒有這一層(沒有就是沒有,不放假圖)。
  */
 export const LAYERS = [

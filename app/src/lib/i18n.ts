@@ -43,6 +43,8 @@ const EN: Record<string, string> = {
   有好感: 'Fond',
   很喜歡: 'Like a lot',
   非常喜歡: 'Love',
+  '今天': 'Today',
+  '{0} 人': '{0} people',
   '好感 {0} · {1}': 'Liking {0} · {1}',
   '好感度 {0} ~ +{1}': 'Liking {0} ~ +{1}',
   個人資訊: 'Personal info',

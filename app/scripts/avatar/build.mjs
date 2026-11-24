@@ -15,7 +15,7 @@ const manifest = {
   referenceImages: {},
   builds: BUILD_SCALES,
   height: {
-    note: '身高不是等比例縮放:腳底與鞋固定,腿拉長最多(±30%),軀幹 ±8%,頭與頭髮大小不變只平移。公式在 src/lib/avatar/warp.ts 的 heightWarp。',
+    note: '身高不是等比例縮放:腳底與鞋固定,腿拉長最多(±30%),軀幹 ±8%,頭與頭髮以下巴為基準隨身高縮放(最高 ×0.75、最矮 ×1.25)。公式在 src/lib/avatar/warp.ts 的 heightWarp。',
   },
   figure: {
     note: '身材 0–3:女 = 曲線(胸、腰、臀),男 = 肌肉(肩胸)。由程式對身體與衣服做橫向伸縮(warpPathFigure),不需要獨立圖層。',

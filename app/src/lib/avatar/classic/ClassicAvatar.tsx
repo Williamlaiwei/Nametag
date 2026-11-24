@@ -47,18 +47,24 @@ export function ClassicAvatar({
   const bi = buildIndex(build);
   const bw = 13 + bi * 2.6; // 軀幹半寬
   const fig = Math.min(FIGURE_STEPS - 1, Math.max(0, face.figure ?? 0)) / (FIGURE_STEPS - 1);
-  const sw = female ? bw * 0.95 : bw + 2.4 * fig; // 肩寬:男生往上加變寬
+  const sw = female ? bw * 0.95 : bw + 3.6 * fig; // 肩寬:男生往上加變寬(肌肉差異 ×1.5)
   const ww = female ? bw * 0.74 - 2.2 * fig : bw * 0.88; // 腰寬:女生本來就比肩窄,往上加更窄
-  const legLen = 22 + height * 10; // 腳底最多到 y≈135,留空間給鞋子
-  const shoulderY = 60;
-  const waistY = 96;
+  // 身高:腳底固定在地面,改變的是比例,不是整體縮放。
+  // 腿 ±30%、軀幹 ±12%、手臂 ±15%、頭以下巴為基準 ×1.25(矮)到 ×0.75(高);基準(height 0.5)與原本的畫法相同。
+  const h = Math.min(1, Math.max(0, height)) - 0.5;
+  const legBottom = 131;
+  const legLen = 27 * (1 + h * 0.6);
+  const legTop = legBottom - legLen;
+  const torsoK = 1 + h * 0.24; // 軀幹長度倍率;下面所有「肩到腰到臀」的距離都乘它
+  const shoulderY = legTop - 43 * torsoK;
+  const waistY = shoulderY + 36 * torsoK;
+  const headScale = 1 - h * 0.5;
+  const headT = `translate(50 ${shoulderY - 6.5}) scale(${headScale}) translate(-50 -53.5)`; // 下巴(y=53.5)接在肩上方 6.5 處
   const hipHalf = bw * (female ? 1.08 : 0.92) + (female ? 1.2 + 3.4 * fig : 0);
-  const legTop = waistY + 7; // 腿從這裡開始
-  const legBottom = legTop + legLen;
   const legTopW = hipHalf * 0.98 - 0.5; // 單腿頂端寬
   const legBotW = 3.4 + bi * 0.9; // 單腿腳踝寬
-  const armLen = 28 + height * 6;
-  const armW = 5 + bi * 0.55 + (female ? 0 : 1.2 * fig);
+  const armLen = 31 * (1 + h * 0.3);
+  const armW = 5 + bi * 0.55 + (female ? 0 : 1.8 * fig);
 
   /** 錐形肢體:從 (x, y) 往下 len,寬度由 w0 漸細到 w1,x 方向偏 dx。 */
   const limb = (x: number, y: number, dx: number, len: number, w0: number, w1: number, k: number) =>
@@ -80,14 +86,14 @@ export function ClassicAvatar({
   const waistW = ww;
   const hipW = hipHalf;
   const waistN = waistY - 3; // 腰最窄的位置
-  const hipY = waistY + 7;
+  const hipY = legTop; // 臀線 = 腿的起點
   /** 軀幹:肩線順著斜肩,收到腰、放到臀;hem = 'hip' 到臀部,'skirt' 往下展開成裙擺(禮服)。 */
   const torsoPath = (hem: 'hip' | 'skirt') => {
     const R = (d: number) => 50 + d;
     const L = (d: number) => 50 - d;
     const hemW = hipW - 0.6; // T 恤下擺:幾乎到臀的最寬處,褲頭才不會從兩側露出來
     const endX = hem === 'hip' ? hemW : sw + 10;
-    const endY = hem === 'hip' ? hipY : 116;
+    const endY = hem === 'hip' ? hipY : waistY + 20 * torsoK;
     const lower =
       hem === 'hip'
         ? [[waistW, waistN + (female ? 7 : 5)], [hemW + (female ? 0.8 : 0), hipY - (female ? 10 : 7)]]
@@ -136,6 +142,7 @@ export function ClassicAvatar({
 
       {/* 後面的頭髮(女生短髮到長髮、男生長髮) */}
       {(female ? femaleEnd > 0 : maleLong) && (
+        <G transform={headT}>
         <Path
           d={`M33.4 34 L66.6 34 L67.5 ${(female ? femaleEnd : 60) - 10} Q67.5 ${female ? femaleEnd : 60} 57.5 ${female ? femaleEnd : 60} L42.5 ${female ? femaleEnd : 60} Q32.5 ${female ? femaleEnd : 60} 32.5 ${(female ? femaleEnd : 60) - 10} Z`}
           fill={hair}
@@ -143,6 +150,7 @@ export function ClassicAvatar({
           strokeWidth={LW}
           strokeLinejoin="round"
         />
+        </G>
       )}
 
       {/* 手臂(膚色),袖子之後再蓋上去 */}
@@ -198,17 +206,17 @@ export function ClassicAvatar({
             </>
           ) : (
             <>
-              <Path d={`M${50 - sw * 0.7} ${shoulderY + 11} Q${50 - sw * 0.35} ${shoulderY + 16 + fig * 3} 50 ${shoulderY + 12}`} />
-              <Path d={`M${50 + sw * 0.7} ${shoulderY + 11} Q${50 + sw * 0.35} ${shoulderY + 16 + fig * 3} 50 ${shoulderY + 12}`} />
-              <Path d={`M50 ${shoulderY + 12} L50 ${shoulderY + 12 + fig * 14}`} />
+              <Path d={`M${50 - sw * 0.7} ${shoulderY + 11} Q${50 - sw * 0.35} ${shoulderY + 16 + fig * 4.5} 50 ${shoulderY + 12}`} />
+              <Path d={`M${50 + sw * 0.7} ${shoulderY + 11} Q${50 + sw * 0.35} ${shoulderY + 16 + fig * 4.5} 50 ${shoulderY + 12}`} />
+              <Path d={`M50 ${shoulderY + 12} L50 ${shoulderY + 12 + fig * 21}`} />
             </>
           )}
         </G>
       )}
       {fig > 0 && !female && (
         <G fill={sleeveFrac > 0.3 ? top : skin} stroke={LINE} strokeWidth={LW}>
-          <Ellipse cx={50 - sw - 1.5} cy={shoulderY + 13} rx={armW / 2 + 0.6 + fig * 1.6} ry={5 + fig * 1.5} />
-          <Ellipse cx={50 + sw + 1.5} cy={shoulderY + 13} rx={armW / 2 + 0.6 + fig * 1.6} ry={5 + fig * 1.5} />
+          <Ellipse cx={50 - sw - 1.5} cy={shoulderY + 13} rx={armW / 2 + 0.6 + fig * 2.4} ry={5 + fig * 2.25} />
+          <Ellipse cx={50 + sw + 1.5} cy={shoulderY + 13} rx={armW / 2 + 0.6 + fig * 2.4} ry={5 + fig * 2.25} />
         </G>
       )}
       {/* 手 */}
@@ -218,7 +226,8 @@ export function ClassicAvatar({
       </G>
 
       {/* 脖子、耳朵與頭 */}
-      <Path d="M45 48 L45 62 Q50 66 55 62 L55 48 Z" fill={skin} stroke={LINE} strokeWidth={LW} strokeLinejoin="round" />
+      <Path d="M45 48 L45 62 Q50 66 55 62 L55 48 Z" transform={`translate(0 ${shoulderY - 60})`} fill={skin} stroke={LINE} strokeWidth={LW} strokeLinejoin="round" />
+      <G transform={headT}>
       <G fill={skin} stroke={LINE} strokeWidth={LW}>
         <Circle cx="33.3" cy="37" r="2.6" />
         <Circle cx="66.7" cy="37" r="2.6" />
@@ -273,6 +282,7 @@ export function ClassicAvatar({
         </G>
       )}
       <Path d="M45.5 46.5 Q50 50.5 54.5 46.5" stroke={LINE} strokeWidth="1.5" fill="none" strokeLinecap="round" />
+      </G>
     </Svg>
   );
 }
