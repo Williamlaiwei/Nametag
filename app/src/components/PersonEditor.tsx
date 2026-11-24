@@ -9,7 +9,6 @@ import {
   buildIndex,
   buildToValue,
   clothColor,
-  DEFAULT_OUTFIT,
   FIGURE_LABELS,
   FIGURE_STEPS,
   COLOR_STEPS,
@@ -41,6 +40,7 @@ import { code, Field } from './ui';
 import { Tag } from './Tag';
 import { HookBadges } from './HookBadges';
 import { DEFAULT_FACE, FaceAvatar, parseFace, type FaceConfig } from './Face';
+import { convertOutfitIndex } from '@/lib/avatar/v2/params';
 import { HeatDisc } from './HeatDisc';
 import { SpectrumSlider } from './SpectrumSlider';
 import { useSettings, useT } from './Settings';
@@ -180,8 +180,8 @@ export function PersonEditor({
     onChange({ ...value, face: JSON.stringify({ ...face, ...patch }) });
 
   const setGender = (g: number) => {
-    // 跨過中線,髮型與服裝的選項整組不同,改回該側的預設
-    if (isFemale(g) !== female) setFace({ gender: g, outfit: isFemale(g) ? DEFAULT_OUTFIT.female : DEFAULT_OUTFIT.male });
+    // 跨過中線時,服裝索引的意思會換(男 5 = 正裝、女 5 = 禮服),所以用語意 ID 換成「同一件衣服」在另一側的索引,不重設
+    if (isFemale(g) !== female) setFace({ gender: g, outfit: convertOutfitIndex(face.outfit, female, isFemale(g)) });
     else setFace({ gender: g });
   };
 
